@@ -601,7 +601,7 @@ func TestSectionsCycleAndWrap(t *testing.T) {
 	// Tab belongs to the editor, and f6 leaves it.
 	h.press("tab")
 	h.expect("README.md*")
-	for _, want := range []any{p.gitPanel, p.agentPanel, p.tree, d.edit} {
+	for _, want := range []any{p.git.files, p.agentPanel, p.tree, d.edit} {
 		h.press("f6")
 		if h.a.ui.Focused() != want {
 			t.Fatalf("focus = %T, want %T", h.a.ui.Focused(), want)
@@ -780,7 +780,7 @@ func TestSections(t *testing.T) {
 		t.Errorf("explorer %d, agents %d", p.explorer.Size, p.agentsPane.Size)
 	}
 
-	h.a.ui.Focus(p.gitPanel)
+	h.a.ui.Focus(p.git.files)
 	h.draw()
 	h.press("alt+shift+right")
 	if p.gitPane.Size != gitWidth+2 {

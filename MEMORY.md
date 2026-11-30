@@ -320,6 +320,27 @@ and a reason. Do not contradict a recorded decision without asking the human.
   changes are discarded.
 - Reason: chosen by the human, so that closing the terminal loses nothing.
 
+### 2026-11-30: git panel
+
+- The panel shows the whole repository, also when the project is a folder
+  inside it. It is read again every two seconds and on focus.
+- In the changes: `s` stage, `u` unstage, `space` either, `a` stage all, `d`
+  or `enter` diff, `x` discard, `b` new branch. `enter` on a branch switches
+  to it, and on a commit shows it. Diffs open in read only tabs.
+- Discarding asks for confirmation and loses the changes: no copy goes to the
+  trash. Reason: decision of the human.
+- Fetch, push and pull suspend the interface and run in the terminal, so that
+  git can ask for passwords; `enter` returns. Commits, merges and rebases do
+  the same when commits are signed. Reason: decision of the human.
+- Pull fetches, fast-forwards when possible, and otherwise asks to merge,
+  rebase or cancel. Reason: decision of the human.
+- A branch with no upstream is pushed to `origin`, or to the first remote,
+  after a confirmation.
+- Conflicts are solved in the editor, then staged and committed. Continuing or
+  aborting a stopped rebase is done on the command line.
+- Differences never use external diff or text conversion programs, because a
+  repository can name any program there.
+
 ## Conventions
 
 - Repository content is in English. Conversations follow the human's

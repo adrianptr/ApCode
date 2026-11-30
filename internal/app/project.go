@@ -30,7 +30,7 @@ type project struct {
 	docs []*document // One for each tab.
 	find *findBar
 
-	gitPanel   *placeholder
+	git        *gitPanel
 	agentPanel *placeholder
 
 	explorer, editor, gitPane, agentsPane *ui.Pane
@@ -43,15 +43,15 @@ func newProject(a *App, root string) *project {
 		root:       root,
 		name:       filepath.Base(root),
 		tabs:       &ui.TabStrip{},
-		gitPanel:   &placeholder{text: "The git panel is not available yet."},
 		agentPanel: &placeholder{text: "Agents are not available yet."},
 	}
 	p.tree = newTree(a, root, p.openFile)
 	p.find = newFindBar(p)
+	p.git = newGitPanel(p)
 
 	p.explorer = &ui.Pane{Widget: &ui.Frame{Title: "Explorer", Body: p.tree}, Size: explorerWidth, Min: 14}
 	p.editor = &ui.Pane{Widget: &ui.Frame{Title: "Editor", Body: &editorArea{p}}, Min: 20}
-	p.gitPane = &ui.Pane{Widget: &ui.Frame{Title: "Git", Body: p.gitPanel}, Size: gitWidth, Min: 16}
+	p.gitPane = &ui.Pane{Widget: &ui.Frame{Title: "Git", Body: p.git}, Size: gitWidth, Min: 16}
 	p.columns = &ui.Split{Gap: 1, Panes: []*ui.Pane{p.explorer, p.editor, p.gitPane}}
 	p.agentsPane = &ui.Pane{Widget: &ui.Frame{Title: "Agents", Body: p.agentPanel}, Size: agentsHeight, Min: 4}
 	p.rows = &ui.Split{Vertical: true, Panes: []*ui.Pane{{Widget: p.columns, Min: 6}, p.agentsPane}}
@@ -119,13 +119,18 @@ func (p *project) closeTab(i int) {
 func (p *project) updateTabs() {
 	count := make(map[string]int)
 	for _, d := range p.docs {
-		count[path.Base(d.rel)]++
+		if d.diff == nil {
+			count[path.Base(d.rel)]++
+		}
 	}
 	p.tabs.Tabs = p.tabs.Tabs[:0]
 	for _, d := range p.docs {
 		name := path.Base(d.rel)
 		if count[name] > 1 {
 			name = d.rel
+		}
+		if d.diff != nil {
+			name = d.diff.title
 		}
 		// An asterisk marks the changes that are not saved.
 		if d.modified() {
@@ -151,7 +156,7 @@ func (p *project) refresh() {
 // changes stay open, so that nothing typed is lost.
 func (p *project) removed(rel string) {
 	for i := len(p.docs) - 1; i >= 0; i-- {
-		if within(rel, p.docs[i].rel) && !p.docs[i].modified() {
+		if p.docs[i].diff == nil && within(rel, p.docs[i].rel) && !p.docs[i].modified() {
 			p.closeTab(i)
 		}
 	}
@@ -161,7 +166,7 @@ func (p *project) removed(rel string) {
 // renamed moves the tabs of what was at from to its new place.
 func (p *project) renamed(from, to string) {
 	for _, d := range p.docs {
-		if within(from, d.rel) {
+		if d.diff == nil && within(from, d.rel) {
 			d.rel = to + strings.TrimPrefix(d.rel, from)
 			d.path = p.tree.full(d.rel)
 			// The text, with its unsaved changes, is kept.
@@ -183,7 +188,6 @@ func within(base, rel string) bool {
 func (p *project) session() state.Session {
 	s := state.Session{
 		Expanded:      p.tree.expandedPaths(),
-		Active:        p.tabs.Active,
 		Selected:      p.tree.selection().rel,
 		HideExplorer:  p.explorer.Hidden,
 		HideGit:       p.gitPane.Hidden,
@@ -192,7 +196,14 @@ func (p *project) session() state.Session {
 		GitWidth:      p.gitPane.Size,
 		AgentsHeight:  p.agentsPane.Size,
 	}
-	for _, d := range p.docs {
+	for i, d := range p.docs {
+		// Differences are not restored.
+		if d.diff != nil {
+			continue
+		}
+		if i <= p.tabs.Active {
+			s.Active = len(s.Open)
+		}
 		s.Open = append(s.Open, d.rel)
 	}
 	return s

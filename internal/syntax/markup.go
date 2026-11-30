@@ -162,6 +162,25 @@ func htmlLine(s string, state State) ([]Span, State) {
 	return spans, state
 }
 
+// diff highlights the differences between two versions of a file.
+var diff = &Language{Name: "diff", line: func(s string, _ State) ([]Span, State) {
+	var kind Kind
+	switch {
+	case strings.HasPrefix(s, "+++"), strings.HasPrefix(s, "---"),
+		strings.HasPrefix(s, "diff "), strings.HasPrefix(s, "commit "):
+		kind = Keyword
+	case strings.HasPrefix(s, "+"):
+		kind = Added
+	case strings.HasPrefix(s, "-"):
+		kind = Removed
+	case strings.HasPrefix(s, "@@"):
+		kind = Number
+	default:
+		return nil, 0
+	}
+	return []Span{{0, len(s), kind}}, 0
+}}
+
 var yaml = &Language{Name: "yaml", line: yamlLine}
 
 var (

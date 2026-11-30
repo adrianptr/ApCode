@@ -361,6 +361,10 @@ func (e *Editor) Draw(c ui.Canvas) {
 					kind = th.Comment
 				case syntax.Number:
 					kind = th.Number
+				case syntax.Added:
+					kind = th.Added
+				case syntax.Removed:
+					kind = th.Removed
 				}
 				style.Fg = kind.Fg
 			}
@@ -507,6 +511,9 @@ func (e *Editor) handleKey(k input.Key) bool {
 			end = e.next(e.cursor)
 		}
 		e.replace(start, end, "")
+	case k.Code == input.KeyTab && e.ReadOnly:
+		// The key is left to move the focus.
+		return false
 	case k.Code == input.KeyTab && selecting:
 		e.outdent()
 	case k.Code == input.KeyTab:
@@ -544,6 +551,10 @@ func (e *Editor) Run(cmd keymap.Command) bool {
 
 // Hints describes the main keys of the editor.
 func (e *Editor) Hints() []ui.Hint {
+	if e.ReadOnly {
+		return []ui.Hint{{Key: "ctrl+f", Text: "find"}, {Key: "ctrl+w", Text: "close"},
+			{Key: "f6", Text: "next section"}}
+	}
 	return []ui.Hint{{Key: "ctrl+s", Text: "save"}, {Key: "ctrl+f", Text: "find"},
 		{Key: "ctrl+z", Text: "undo"}, {Key: "f6", Text: "next section"}}
 }

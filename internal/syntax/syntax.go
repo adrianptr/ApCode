@@ -18,6 +18,8 @@ const (
 	String
 	Comment
 	Number
+	Added   // A line added, in a list of differences.
+	Removed // A line removed.
 )
 
 // Span is a part of a line, as byte offsets.

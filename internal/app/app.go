@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -45,15 +46,18 @@ type App struct {
 
 	draftFailed bool // Whether writing a draft has failed.
 
-	gitBusy bool
-	pending sync.WaitGroup // The background work to finish before exiting.
+	gitBusy    bool           // Whether the state is being read.
+	gitAgain   bool           // Whether it must be read once more.
+	gitWorking bool           // Whether a change is running.
+	output     io.Writer      // Where git writes while it has the terminal.
+	pending    sync.WaitGroup // The background work to finish before exiting.
 	// inline makes background work run at once, for the tests.
 	inline bool
 }
 
 // New returns an application with the given folders open as projects.
 func New(store state.Store, paths []string) (*App, error) {
-	a := &App{store: store}
+	a := &App{store: store, output: os.Stdout}
 	a.bar = &projectBar{app: a}
 	a.ui = ui.New(&workspace{app: a})
 	a.ui.OnFocus = a.refresh
@@ -290,29 +294,71 @@ func (a *App) refresh() {
 	}
 }
 
-// refreshGit reads the state of the repository without blocking the screen.
+// refreshGit reads the state of the repository, and the differences shown,
+// without blocking the screen.
 func (a *App) refreshGit() {
 	p := a.current()
-	if p == nil || a.gitBusy {
+	switch {
+	case p == nil:
+		return
+	case a.gitBusy:
+		a.gitAgain = true
 		return
 	}
 	a.gitBusy = true
 	root := p.root
+	var diffs []*diffSpec
+	for _, d := range p.docs {
+		// A commit never changes.
+		if d.diff != nil && d.diff.commit == "" {
+			diffs = append(diffs, d.diff)
+		}
+	}
+
 	a.background(func() func() {
 		ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 		defer cancel()
-		// Without git, or outside a repository, there is nothing to show.
-		status, _ := git.Status(ctx, root)
+		// Without git, or outside a repository, the panel says why.
+		info, err := git.Read(ctx, root)
+		texts := make(map[string]string, len(diffs))
+		if info != nil {
+			for _, spec := range diffs {
+				texts[spec.key()] = spec.read(ctx, info.Root)
+			}
+		}
 		return func() {
 			a.gitBusy = false
+			p.git.set(info, err)
+			var status map[string]byte
+			if info != nil {
+				status = info.Status()
+			}
 			p.tree.setStatus(status)
+			for _, d := range p.docs {
+				if text, ok := texts[d.rel]; ok {
+					d.showDiff(text)
+				}
+			}
+			if a.gitAgain {
+				a.gitAgain = false
+				a.refreshGit()
+			}
 		}
 	})
 }
 
-// report shows an error to the user.
+// report shows an error to the user. A long one can be scrolled.
 func (a *App) report(err error) {
-	a.ui.Message("Error", err.Error())
+	const textWidth, rows = 60, 12
+	lines := ui.Wrap(err.Error(), textWidth)
+	if len(lines) <= rows {
+		a.ui.Message("Error", err.Error())
+		return
+	}
+	d := &ui.Dialog{Title: "Error", Width: textWidth + 12, Height: rows + 6,
+		Body: &ui.Frame{Body: &ui.List{Items: lines}}}
+	d.Buttons = []*ui.Button{{Label: "Ok", OnPress: d.Close}}
+	a.ui.Open(d)
 }
 
 func (a *App) statusRight() string {

@@ -44,6 +44,21 @@ const (
 	cmdNextSection    keymap.Command = "next section"
 	cmdEditorSettings keymap.Command = "editor settings"
 
+	cmdCommit  keymap.Command = "commit"
+	cmdPush    keymap.Command = "push"
+	cmdPull    keymap.Command = "pull"
+	cmdFetch   keymap.Command = "fetch"
+	cmdRefresh keymap.Command = "refresh"
+
+	// The commands of the lists of the git panel.
+	cmdStage       keymap.Command = "stage"
+	cmdUnstage     keymap.Command = "unstage"
+	cmdToggleStage keymap.Command = "stage or unstage"
+	cmdStageAll    keymap.Command = "stage all"
+	cmdDiff        keymap.Command = "diff"
+	cmdDiscard     keymap.Command = "discard"
+	cmdNewBranch   keymap.Command = "new branch"
+
 	// The commands of the folder tree, which work only while it has the
 	// focus.
 	cmdNewFile   keymap.Command = "new file"
@@ -112,6 +127,14 @@ func (a *App) bind() {
 	u.Bind(cmdNextProject, "next project", false, func() { a.activate(a.active + 1) }, "alt+pgdn")
 	u.Bind(cmdPrevProject, "previous project", false, func() { a.activate(a.active - 1) }, "alt+pgup")
 
+	u.Keys.Add(cmdStage, "stage", false, "s")
+	u.Keys.Add(cmdUnstage, "unstage", false, "u")
+	u.Keys.Add(cmdToggleStage, "stage or unstage", false, "space")
+	u.Keys.Add(cmdStageAll, "stage all", false, "a")
+	u.Keys.Add(cmdDiff, "diff", false, "d")
+	u.Keys.Add(cmdDiscard, "discard", false, "x")
+	u.Keys.Add(cmdNewBranch, "new branch", false, "b")
+
 	// These are only listed here: the tree reads them while it has the focus.
 	u.Keys.Add(cmdNewFile, "new file", false, "n")
 	u.Keys.Add(cmdNewFolder, "new folder", false, "f")
@@ -162,10 +185,15 @@ func (a *App) nextSection(p *project) {
 	if d := p.document(); d != nil {
 		sections = append(sections, d.handler())
 	}
-	add(p.gitPane, p.gitPanel)
+	add(p.gitPane, p.git.files)
 	add(p.agentsPane, p.agentPanel)
 	if len(sections) > 0 {
-		i := slices.Index(sections, a.ui.Focused())
+		focused := a.ui.Focused()
+		// Every widget of the git panel counts as the section.
+		if p.git.has(focused) {
+			focused = p.git.files
+		}
+		i := slices.Index(sections, focused)
 		a.ui.Focus(sections[(i+1)%len(sections)])
 	}
 }
@@ -186,7 +214,7 @@ func (a *App) widen(delta int) {
 	p := a.current()
 	switch {
 	case p == nil:
-	case a.ui.Focused() == ui.Handler(p.gitPanel):
+	case p.git.has(a.ui.Focused()):
 		// The boundary on the left of the git panel is the one of the editor.
 		p.columns.Resize(1, -delta)
 	default:
@@ -219,6 +247,26 @@ func (a *App) newMenu() *ui.MenuBar {
 	edit := func(label string, cmd keymap.Command) ui.MenuItem {
 		return ui.MenuItem{Label: label, Command: cmd, Disabled: noEditor,
 			Run: func() { a.current().document().edit.Run(cmd) }}
+	}
+	onChange := func(label string, cmd keymap.Command) ui.MenuItem {
+		return ui.MenuItem{Label: label, Command: cmd,
+			Disabled: func() bool {
+				r, ok := a.selectedChange()
+				return !ok || cmd == cmdStage && r.kind != changeRow ||
+					cmd == cmdUnstage && r.kind != stagedRow || cmd == cmdDiscard && r.kind != changeRow
+			},
+			Run: func() {
+				if r, ok := a.selectedChange(); ok {
+					a.gitCommand(cmd, r)
+				}
+			}}
+	}
+	noRepository := func() bool {
+		p := a.current()
+		return p == nil || p.git.info == nil
+	}
+	action := func(label string, cmd keymap.Command, run func()) ui.MenuItem {
+		return ui.MenuItem{Label: label, Command: cmd, Disabled: noRepository, Run: run}
 	}
 	return &ui.MenuBar{
 		Right: func() string {
@@ -269,6 +317,21 @@ func (a *App) newMenu() *ui.MenuBar {
 				{Label: "Theme", Command: cmdTheme},
 			}},
 			{Title: "Project"}, // Filled by updateMenu.
+			{Title: "Git", Items: []ui.MenuItem{
+				onChange("Stage", cmdStage),
+				onChange("Unstage", cmdUnstage),
+				action("Stage All", cmdStageAll, a.gitStageAll),
+				onChange("Diff", cmdDiff),
+				onChange("Discard", cmdDiscard),
+				{Separator: true},
+				action("Commit", cmdCommit, a.gitCommit),
+				action("Push", cmdPush, a.gitPush),
+				action("Pull", cmdPull, a.gitPull),
+				action("Fetch", cmdFetch, a.gitFetch),
+				{Separator: true},
+				action("New Branch", cmdNewBranch, a.newBranchDialog),
+				{Label: "Refresh", Command: cmdRefresh, Disabled: noProject, Run: a.refresh},
+			}},
 			{Title: "Settings", Items: []ui.MenuItem{
 				{Label: "Editor", Command: cmdEditorSettings},
 			}},

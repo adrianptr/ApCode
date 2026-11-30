@@ -73,18 +73,18 @@ is released when every phase is complete.
 
 ## Phase 5: git panel
 
-- [ ] Git backend through the installed `git` executable, with machine-readable
+- [x] Git backend through the installed `git` executable, with machine-readable
       output (`status --porcelain=v2`, `log`, `branch`).
-- [ ] Clear message when git is missing or the project is not a repository.
-- [ ] Git panel on the right, closable and resizable, one per project.
-- [ ] Current branch, upstream, commits to push and to pull.
-- [ ] Staged changes, unstaged changes and untracked files.
-- [ ] Stage, unstage and discard, per file, with confirmation for discard.
-- [ ] Diff of a file in the editor area.
-- [ ] Commit message field, commit, push and pull.
-- [ ] Branch list: switch and create.
-- [ ] Commit history with hash and summary.
-- [ ] Automatic refresh on file changes and on focus.
+- [x] Clear message when git is missing or the project is not a repository.
+- [x] Git panel on the right, closable and resizable, one per project.
+- [x] Current branch, upstream, commits to push and to pull.
+- [x] Staged changes, unstaged changes and untracked files.
+- [x] Stage, unstage and discard, per file, with confirmation for discard.
+- [x] Diff of a file in the editor area.
+- [x] Commit message field, commit, push and pull.
+- [x] Branch list: switch and create.
+- [x] Commit history with hash and summary.
+- [x] Automatic refresh on file changes and on focus.
 
 ## Phase 6: settings
 

@@ -5,8 +5,10 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/signal"
 	"runtime"
 	"slices"
+	"syscall"
 
 	"github.com/aptecstudio/apcode/internal/input"
 	"github.com/aptecstudio/apcode/internal/keymap"
@@ -60,6 +62,7 @@ type UI struct {
 	capture       *region // The widget that receives the drag of the mouse.
 	posted        chan func()
 	clipboard     string // Text to send to the clipboard of the terminal.
+	suspended     func() // Work waiting for the terminal.
 	quit          bool
 }
 
@@ -131,6 +134,30 @@ func (u *UI) SetClipboard(text string) {
 	if len(text) <= maxClipboard {
 		u.clipboard = text
 	}
+}
+
+// Suspend gives the terminal back to the shell, runs work, then takes it
+// again. It is used for programs that talk to the user, and it happens after
+// the current event. The work runs in the goroutine of the UI.
+func (u *UI) Suspend(work func()) {
+	u.suspended = work
+}
+
+// resume runs the suspended work and reopens the terminal.
+func (u *UI) resume(t *term.Terminal) (*term.Terminal, error) {
+	work := u.suspended
+	u.suspended = nil
+	if err := t.Close(); err != nil {
+		return nil, err
+	}
+
+	// An interrupt typed meanwhile is meant for the program being run.
+	interrupts := make(chan os.Signal, 1)
+	signal.Notify(interrupts, os.Interrupt, syscall.SIGQUIT)
+	work()
+	signal.Stop(interrupts)
+
+	return term.Open()
 }
 
 // Quit makes Run return.
@@ -412,7 +439,11 @@ func (u *UI) Run() (err error) {
 	if err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, t.Close()) }()
+	defer func() {
+		if t != nil {
+			err = errors.Join(err, t.Close())
+		}
+	}()
 
 	w, h, err := t.Size()
 	if err != nil {
@@ -424,6 +455,18 @@ func (u *UI) Run() (err error) {
 	renderer := screen.NewRenderer(t, u.level)
 
 	for !u.quit {
+		if u.suspended != nil {
+			if t, err = u.resume(t); err != nil {
+				return err
+			}
+			w, h, err := t.Size()
+			if err != nil {
+				return err
+			}
+			buf.Resize(w, h)
+			renderer = screen.NewRenderer(t, u.level)
+			u.capture = nil
+		}
 		cursor := u.Draw(buf)
 		// Skip the frames that would be replaced at once.
 		if len(t.Events()) == 0 {

@@ -40,6 +40,9 @@ type document struct {
 	changed  time.Time
 	autoFail bool // Whether the last automatic save failed.
 	draft    draftState
+
+	// diff is set for a tab that shows differences instead of a file.
+	diff *diffSpec
 }
 
 func openDocument(a *App, rel, path string) *document {
@@ -77,12 +80,17 @@ func (d *document) newEditor(text string) {
 	e := editor.New(text, syntax.ForFile(d.path, first))
 	e.Wrap = d.app.config.SoftWrap
 	e.Clipboard = &d.app.clipboard
+	d.newLookup(e)
+	e.OnChange = func() { d.changed = time.Now() }
+	d.edit = e
+}
+
+// newLookup lets the editor read the keymap.
+func (d *document) newLookup(e *editor.Editor) {
 	e.Lookup = func(k input.Key) (keymap.Command, bool) {
 		b, ok := d.app.ui.Keys.Lookup(k)
 		return b.Command, ok
 	}
-	e.OnChange = func() { d.changed = time.Now() }
-	d.edit = e
 }
 
 // note records the time and the size of the file on the disk.
@@ -111,6 +119,10 @@ func (d *document) modified() bool {
 // refresh notices what other programs did to the file. A file with no unsaved
 // change is read again; otherwise the user decides when saving.
 func (d *document) refresh() {
+	// Differences are read with the state of the repository.
+	if d.diff != nil {
+		return
+	}
 	info, err := os.Stat(d.path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -199,6 +211,9 @@ func (d *document) status() string {
 	// The warning takes the place of the format, to fit in the bar.
 	if d.conflict {
 		return "changed on disk  " + position
+	}
+	if d.diff != nil {
+		return position + "  read only"
 	}
 	text := fmt.Sprintf("%s  %s  %s", position, d.format.Encoding, d.format.EOL())
 	if lang := d.edit.Language(); lang != nil {

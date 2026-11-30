@@ -37,6 +37,8 @@ func (c *memoryClipboard) Set(s string) { c.text = s }
 // Editor edits one text. Offsets are bytes of the UTF-8 content, whose lines
 // end with "\n".
 type Editor struct {
+	// ReadOnly keeps the text from being changed by the user.
+	ReadOnly bool
 	// Wrap breaks long lines on the screen, without changing the text.
 	Wrap bool
 	// IndentTabs and IndentWidth say what the tab key inserts. TabWidth is

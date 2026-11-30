@@ -15,8 +15,8 @@ you, inside a text user interface. It runs in any terminal emulator and in
 native consoles on Windows, Linux and macOS, as a single binary with almost no
 dependencies.
 
-The project is in early development: the workspace and the code editor work,
-while the git panel and the agents are not implemented yet. Unsaved changes are
+The project is in early development: the workspace, the code editor and the git
+panel work, while the agents are not implemented yet. Unsaved changes are
 kept as drafts and offered again after a sudden end of the program.
 See [ROADMAP.md](ROADMAP.md) for the plan.
 
@@ -178,7 +178,7 @@ go build -ldflags "-X github.com/aptecstudio/apcode/internal/version.Version=0.1
 | `internal/textfile` | Encodings, line endings and saving |
 | `internal/syntax` | Syntax highlighting |
 | `internal/files` | Create, rename, move, delete and trash |
-| `internal/git` | State of a repository, through the git executable |
+| `internal/git` | Repository state and changes, through the git executable |
 | `internal/state` | Project settings and sessions |
 | `internal/ui` | Widgets, layout, menus, dialogs and polls |
 | `internal/theme` | The built-in themes, by color role |

@@ -193,7 +193,8 @@ var byExtension = map[string]*Language{
 	".java": java,
 	".sql":  sql,
 	".toml": toml,
-	".ini":  ini, ".cfg": ini, ".conf": ini,
+	".diff": diff, ".patch": diff,
+	".ini": ini, ".cfg": ini, ".conf": ini,
 }
 
 var byName = map[string]*Language{

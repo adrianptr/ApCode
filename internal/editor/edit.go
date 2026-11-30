@@ -30,7 +30,7 @@ type step struct {
 // is left after the new text.
 func (e *Editor) replace(start, end int, text string) {
 	c := change{at: start, removed: e.buf.Slice(start, end), inserted: text}
-	if c.removed == "" && c.inserted == "" {
+	if e.ReadOnly || c.removed == "" && c.inserted == "" {
 		return
 	}
 	s := e.group

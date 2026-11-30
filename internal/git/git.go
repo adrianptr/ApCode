@@ -1,11 +1,14 @@
-// Package git reads the state of a repository through the installed git
+// Package git reads and changes a repository through the installed git
 // executable.
 package git
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 )
 
@@ -19,36 +22,167 @@ const (
 	Untracked = '?'
 )
 
-// run runs git inside dir and returns its output. The file system monitor is
-// turned off, because a repository could use it to run any program, and no
-// optional lock is taken, to not disturb the user's own git commands.
-func run(ctx context.Context, dir string, args ...string) (string, error) {
-	args = append([]string{"-c", "core.fsmonitor=false", "-C", dir}, args...)
-	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
-	out, err := cmd.Output()
-	return string(out), err
+// The reasons why there is nothing to read.
+var (
+	ErrMissing       = errors.New("Git is not installed.")
+	ErrNotRepository = errors.New("This folder is not a git repository.")
+)
+
+const (
+	// maxEntries limits the files, and maxLog the commits, that are listed.
+	maxEntries = 2000
+	maxLog     = 50
+	maxDiff    = 4 << 20
+)
+
+// Entry is a changed file. Its path is relative to the root of the
+// repository, with forward slashes.
+type Entry struct {
+	Path string
+	From string // The previous path of a renamed file.
+	// Staged and Worktree are the letters of the changes in the index and in
+	// the working tree, or zero.
+	Staged   byte
+	Worktree byte
 }
 
-// Status returns the state of the changed files under dir, by their path
-// relative to dir with forward slashes. The path of an untracked folder ends
-// with a slash. It fails when git is missing or dir is not in a repository.
-func Status(ctx context.Context, dir string) (map[string]byte, error) {
-	prefix, err := run(ctx, dir, "rev-parse", "--show-prefix")
+// Commit is an entry of the history.
+type Commit struct {
+	Hash    string
+	Summary string
+}
+
+// Branch is a local or a remote branch.
+type Branch struct {
+	Name    string
+	Remote  bool
+	Current bool
+}
+
+// Info is the state of a repository.
+type Info struct {
+	Root   string // The folder of the repository.
+	Prefix string // The folder asked for, inside the repository.
+
+	Branch   string // Empty when no branch is checked out.
+	Upstream string
+	Ahead    int
+	Behind   int
+
+	Entries  []Entry
+	Log      []Commit
+	Branches []Branch
+}
+
+// arguments puts before a command the options used for every one. The file
+// system monitor is turned off, because a repository could use it to run any
+// program, and paths are never read as patterns.
+func arguments(dir string, args ...string) []string {
+	return append([]string{"-c", "core.fsmonitor=false", "--literal-pathspecs", "-C", dir}, args...)
+}
+
+// output runs git without a terminal and returns what it writes. The error
+// holds the message of git. No optional lock is taken, to not disturb the
+// user's own git commands.
+func output(ctx context.Context, dir, input string, args ...string) (string, error) {
+	return outputEnv(ctx, nil, dir, input, args...)
+}
+
+// outputEnv is output with more variables in the environment.
+func outputEnv(ctx context.Context, env []string, dir, input string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", arguments(dir, args...)...)
+	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0", "GIT_EDITOR=true")
+	cmd.Env = append(cmd.Env, env...)
+	if input != "" {
+		cmd.Stdin = strings.NewReader(input)
+	}
+	var stdout, stderr strings.Builder
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	if errors.Is(err, exec.ErrNotFound) {
+		return "", ErrMissing
+	}
+	if err != nil {
+		message := strings.TrimSpace(stderr.String())
+		if message == "" {
+			message = strings.TrimSpace(stdout.String())
+		}
+		if message == "" {
+			message = err.Error()
+		}
+		err = &Error{Command: args[0], Message: message, Err: err}
+	}
+	return stdout.String(), err
+}
+
+// Error is a failure reported by git.
+type Error struct {
+	Command string
+	Message string
+	Err     error
+}
+
+func (e *Error) Error() string {
+	return fmt.Sprintf("git %s: %s", e.Command, e.Message)
+}
+
+// Unwrap returns the error of the process.
+func (e *Error) Unwrap() error {
+	return e.Err
+}
+
+// Interactive returns a command that uses the terminal of the program, so
+// that git and the programs it starts can ask for passwords.
+func Interactive(ctx context.Context, dir string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "git", arguments(dir, args...)...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return cmd
+}
+
+// Read returns the state of the repository that holds dir.
+func Read(ctx context.Context, dir string) (*Info, error) {
+	// The message is read, so it must not be translated.
+	out, err := outputEnv(ctx, []string{"LC_ALL=C"}, dir, "", "rev-parse", "--show-toplevel", "--show-prefix")
+	if err != nil {
+		var failure *Error
+		if errors.As(err, &failure) && strings.Contains(failure.Message, "not a git repository") {
+			return nil, ErrNotRepository
+		}
+		return nil, err
+	}
+	lines := strings.Split(out, "\n")
+	if len(lines) < 2 {
+		return nil, ErrNotRepository
+	}
+	info := &Info{Root: strings.TrimRight(lines[0], "\r"), Prefix: strings.TrimRight(lines[1], "\r")}
+
+	out, err = output(ctx, info.Root, "", "status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all")
 	if err != nil {
 		return nil, err
 	}
-	out, err := run(ctx, dir, "status", "--porcelain=v2", "-z", "--untracked-files=normal", "--", ".")
+	info.parseStatus(out)
+
+	// A repository with no commit has no history.
+	if out, err := output(ctx, info.Root, "", "log", "-n", strconv.Itoa(maxLog), "--no-show-signature",
+		"--pretty=format:%h%x00%s"); err == nil {
+		for _, line := range strings.Split(out, "\n") {
+			if hash, summary, ok := strings.Cut(line, "\x00"); ok {
+				info.Log = append(info.Log, Commit{hash, summary})
+			}
+		}
+	}
+
+	out, err = output(ctx, info.Root, "", "for-each-ref", "--format=%(refname)%00%(HEAD)",
+		"refs/heads", "refs/remotes")
 	if err != nil {
 		return nil, err
 	}
-	return parseStatus(out, strings.TrimRight(prefix, "\r\n")), nil
+	info.parseBranches(out)
+	return info, nil
 }
 
-// parseStatus reads the output of "status --porcelain=v2 -z". The paths are
-// relative to the root of the repository, and prefix is the folder wanted.
-func parseStatus(out, prefix string) map[string]byte {
-	status := make(map[string]byte)
+// parseStatus reads the output of "status --porcelain=v2 -z --branch".
+func (info *Info) parseStatus(out string) {
 	records := strings.Split(out, "\x00")
 	for i := 0; i < len(records); i++ {
 		record := records[i]
@@ -56,14 +190,33 @@ func parseStatus(out, prefix string) map[string]byte {
 			continue
 		}
 
+		if header, ok := strings.CutPrefix(record, "# branch."); ok {
+			name, value, _ := strings.Cut(header, " ")
+			switch name {
+			case "head":
+				if value != "(detached)" {
+					info.Branch = value
+				}
+			case "upstream":
+				info.Upstream = value
+			case "ab":
+				fmt.Sscanf(value, "+%d -%d", &info.Ahead, &info.Behind)
+			}
+			continue
+		}
+
 		// The number of fields before the path, by kind of record.
 		var fields int
+		var from string
 		switch record[0] {
 		case '1':
 			fields = 8
 		case '2':
 			fields = 9
-			i++ // The next record is the original path.
+			if i+1 < len(records) {
+				i++ // The next record is the previous path.
+				from = records[i]
+			}
 		case 'u':
 			fields = 10
 		case '?':
@@ -72,28 +225,214 @@ func parseStatus(out, prefix string) map[string]byte {
 			continue
 		}
 		parts := strings.SplitN(record, " ", fields+1)
-		if len(parts) <= fields {
-			continue
-		}
-		path, ok := strings.CutPrefix(parts[fields], prefix)
-		if !ok || path == "" {
+		if len(parts) <= fields || len(info.Entries) >= maxEntries {
 			continue
 		}
 
+		e := Entry{Path: parts[fields], From: from}
 		switch record[0] {
 		case '?':
-			status[path] = Untracked
+			e.Worktree = Untracked
 		case 'u':
-			status[path] = Unmerged
+			e.Worktree = Unmerged
 		default:
-			// The state of the working tree, or else of the index.
-			xy := parts[1]
-			letter := xy[1]
-			if letter == '.' {
-				letter = xy[0]
+			letter := func(c byte) byte {
+				if c == '.' {
+					return 0
+				}
+				return c
 			}
-			status[path] = letter
+			e.Staged, e.Worktree = letter(parts[1][0]), letter(parts[1][1])
+		}
+		info.Entries = append(info.Entries, e)
+	}
+}
+
+func (info *Info) parseBranches(out string) {
+	for _, line := range strings.Split(out, "\n") {
+		ref, head, ok := strings.Cut(strings.TrimRight(line, "\r"), "\x00")
+		if !ok {
+			continue
+		}
+		if name, ok := strings.CutPrefix(ref, "refs/heads/"); ok {
+			info.Branches = append(info.Branches, Branch{Name: name, Current: head == "*"})
+		} else if name, ok := strings.CutPrefix(ref, "refs/remotes/"); ok && !strings.HasSuffix(name, "/HEAD") {
+			info.Branches = append(info.Branches, Branch{Name: name, Remote: true})
 		}
 	}
+}
+
+// Status returns the state of the files under the folder asked for, by their
+// path relative to it.
+func (info *Info) Status() map[string]byte {
+	status := make(map[string]byte)
+	for _, e := range info.Entries {
+		path, ok := strings.CutPrefix(e.Path, info.Prefix)
+		if !ok || path == "" {
+			continue
+		}
+		letter := e.Worktree
+		if letter == 0 {
+			letter = e.Staged
+		}
+		status[path] = letter
+	}
 	return status
+}
+
+func run(ctx context.Context, dir string, args ...string) error {
+	_, err := output(ctx, dir, "", args...)
+	return err
+}
+
+// Stage adds the changes of the paths to the index.
+func Stage(ctx context.Context, root string, paths ...string) error {
+	return run(ctx, root, append([]string{"add", "-A", "--"}, paths...)...)
+}
+
+// Unstage removes the changes of the paths from the index, and leaves the
+// working tree as it is.
+func Unstage(ctx context.Context, root string, paths ...string) error {
+	// Before the first commit there is nothing to go back to.
+	if run(ctx, root, "rev-parse", "--quiet", "--verify", "HEAD") != nil {
+		return run(ctx, root, append([]string{"rm", "--cached", "-r", "-q", "-f", "--"}, paths...)...)
+	}
+	return run(ctx, root, append([]string{"reset", "-q", "--"}, paths...)...)
+}
+
+// Restore gives up the changes of a tracked file that are not staged. They
+// are lost.
+func Restore(ctx context.Context, root, path string) error {
+	return run(ctx, root, "checkout", "-q", "--", path)
+}
+
+// Create records the staged changes.
+func Create(ctx context.Context, root, message string) error {
+	_, err := output(ctx, root, message+"\n", "commit", "-q", "-F", "-")
+	return err
+}
+
+// Signs reports whether commits are signed, which may ask for a passphrase.
+func Signs(ctx context.Context, root string) bool {
+	out, err := output(ctx, root, "", "config", "--type=bool", "--get", "commit.gpgsign")
+	return err == nil && strings.TrimSpace(out) == "true"
+}
+
+// diffOptions keeps a repository from running its own programs to show
+// differences.
+var diffOptions = []string{"--no-color", "--no-ext-diff", "--no-textconv"}
+
+func limit(text string) string {
+	if len(text) > maxDiff {
+		return text[:maxDiff] + "\n(the rest is too large to show)\n"
+	}
+	return text
+}
+
+// Diff returns the differences of a file: the staged ones, or those not
+// staged yet. An untracked file is shown as added.
+func Diff(ctx context.Context, root string, e Entry, staged bool) (string, error) {
+	args := append([]string{"diff"}, diffOptions...)
+	switch {
+	case !staged && e.Worktree == Untracked:
+		args = append(args, "--no-index", "--", "/dev/null", e.Path)
+	case staged:
+		args = append(args, "--cached", "--", e.Path)
+		if e.From != "" {
+			args = append(args, e.From)
+		}
+	default:
+		args = append(args, "--", e.Path)
+	}
+
+	out, err := output(ctx, root, "", args...)
+	// With no index, git reports a difference with its exit status.
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 1 && out != "" {
+		err = nil
+	}
+	return limit(out), err
+}
+
+// Show returns the message and the differences of a commit.
+func Show(ctx context.Context, root, hash string) (string, error) {
+	args := append([]string{"show", "--no-show-signature", "--stat", "--patch"}, diffOptions...)
+	out, err := output(ctx, root, "", append(args, hash, "--")...)
+	return limit(out), err
+}
+
+// checkName refuses the names that git does not accept for a branch.
+func checkName(ctx context.Context, root, name string) error {
+	if strings.HasPrefix(name, "-") || run(ctx, root, "check-ref-format", "--branch", name) != nil {
+		return errors.New("This is not a valid branch name.")
+	}
+	return nil
+}
+
+// NewBranch creates a branch at the current commit and switches to it.
+func NewBranch(ctx context.Context, root, name string) error {
+	if err := checkName(ctx, root, name); err != nil {
+		return err
+	}
+	return run(ctx, root, "switch", "-q", "-c", name)
+}
+
+// Switch checks out a branch. A remote branch gets a local one that follows
+// it, unless it exists already.
+func Switch(ctx context.Context, root string, b Branch) error {
+	if !b.Remote {
+		return run(ctx, root, "switch", "-q", "--no-guess", b.Name)
+	}
+	_, local, ok := strings.Cut(b.Name, "/")
+	if !ok {
+		return errors.New("This is not a remote branch.")
+	}
+	if err := checkName(ctx, root, local); err != nil {
+		return err
+	}
+	if run(ctx, root, "show-ref", "--quiet", "--verify", "refs/heads/"+local) == nil {
+		return run(ctx, root, "switch", "-q", local)
+	}
+	return run(ctx, root, "switch", "-q", "-c", local, "--track", b.Name)
+}
+
+// Remote returns the remote that a new branch is pushed to: "origin", or else
+// the first one. It is empty when there is none.
+func Remote(ctx context.Context, root string) (string, error) {
+	out, err := output(ctx, root, "", "remote")
+	if err != nil {
+		return "", err
+	}
+	names := strings.Fields(out)
+	for _, name := range names {
+		if name == "origin" {
+			return name, nil
+		}
+	}
+	if len(names) > 0 {
+		return names[0], nil
+	}
+	return "", nil
+}
+
+// Divergence returns the number of commits that the current branch and its
+// upstream do not share.
+func Divergence(ctx context.Context, root string) (ahead, behind int, err error) {
+	out, err := output(ctx, root, "", "rev-list", "--left-right", "--count", "HEAD...@{upstream}", "--")
+	if err != nil {
+		return 0, 0, err
+	}
+	_, err = fmt.Sscanf(out, "%d %d", &ahead, &behind)
+	return ahead, behind, err
+}
+
+// Merge joins the upstream of the current branch with a merge commit.
+func Merge(ctx context.Context, root string) error {
+	return run(ctx, root, "merge", "--no-edit", "@{upstream}")
+}
+
+// Rebase moves the commits of the current branch after those of its
+// upstream.
+func Rebase(ctx context.Context, root string) error {
+	return run(ctx, root, "rebase", "@{upstream}")
 }

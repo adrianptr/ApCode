@@ -23,7 +23,7 @@ func mark(t *testing.T, file, text string) string {
 		at := 0
 		for _, s := range spans {
 			b.WriteString(line[at:s.Start])
-			b.WriteByte(" kscn"[s.Kind])
+			b.WriteByte(" kscnar"[s.Kind])
 			b.WriteString("{" + line[s.Start:s.End] + "}")
 			at = s.End
 		}
@@ -51,6 +51,7 @@ func TestLanguages(t *testing.T) {
 		{"a.css", ".a { color: red; margin-top: 2px } /* c */", ".a { k{color}: red; k{margin-top}: n{2px} } c{/* c */}"},
 		{"a.scss", "@mixin a { $b: 1; } // c", "k{@mixin} a { $b: n{1}; } c{// c}"},
 		{"a.yml", "- name: \"x\" # c\n  on: true\nurl: http://a#b", "- k{name}: s{\"x\"} c{# c}\n  k{on}: k{true}\nk{url}: http://a#b"},
+		{"a.diff", "@@ -1 +1 @@\n-a\n+b\n c", "n{@@ -1 +1 @@}\nr{-a}\na{+b}\n c"},
 		{"a.toml", "[a.b]\nkey = 1 # c", "k{[a.b]}\nk{key }= n{1} c{# c}"},
 		{"a.ini", "; c\n[s]\nk=v", "c{; c}\nk{[s]}\nk{k}=v"},
 		{"a.md", "# T\n- `a` **b**\n```\ncode\n```\ntext", "k{# T}\nn{-} s{`a`} k{**b**}\ns{```}\ns{code}\ns{```}\ntext"},
