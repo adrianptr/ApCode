@@ -68,3 +68,17 @@ func TestBrokenFile(t *testing.T) {
 		t.Error("a broken session must report an error")
 	}
 }
+
+func TestConfig(t *testing.T) {
+	s := Store{Dir: t.TempDir()}
+	if c, err := s.Config(); err != nil || c != (Config{}) {
+		t.Fatalf("empty config = %+v, %v", c, err)
+	}
+	want := Config{AutoSave: true}
+	if err := s.SaveConfig(want); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := s.Config(); err != nil || c != want {
+		t.Errorf("config = %+v, %v", c, err)
+	}
+}

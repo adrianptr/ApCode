@@ -15,6 +15,29 @@ import (
 // projectDir is the folder of ApCode inside a project.
 const projectDir = ".apcode"
 
+// Config holds the settings of the user, for every project.
+type Config struct {
+	// AutoSave saves the modified files without being asked.
+	AutoSave bool `json:"auto_save"`
+	// SoftWrap breaks long lines in the editor.
+	SoftWrap bool `json:"soft_wrap"`
+}
+
+func (s Store) configPath() string {
+	return filepath.Join(s.Dir, "config.json")
+}
+
+// Config returns the settings of the user, or the zero value.
+func (s Store) Config() (Config, error) {
+	var c Config
+	return c, load(s.configPath(), &c)
+}
+
+// SaveConfig writes the settings of the user.
+func (s Store) SaveConfig(c Config) error {
+	return save(s.configPath(), c)
+}
+
 // ProjectConfig holds the settings of a project, kept inside it.
 type ProjectConfig struct {
 	// SessionInProject stores the session in the project folder, instead of

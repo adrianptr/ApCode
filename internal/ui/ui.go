@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"encoding/base64"
 	"errors"
+	"io"
 	"os"
 	"runtime"
 	"slices"
@@ -41,8 +43,10 @@ type UI struct {
 	Keys   keymap.Map
 	Menu   *MenuBar   // Optional.
 	Status *StatusBar // Optional.
-	// OnFocus is called when the terminal window gains the focus.
+	// OnFocus and OnBlur are called when the terminal window gains and loses
+	// the focus.
 	OnFocus func()
+	OnBlur  func()
 
 	base     layer
 	overlays []*layer
@@ -55,6 +59,7 @@ type UI struct {
 	cursor        screen.Cursor
 	capture       *region // The widget that receives the drag of the mouse.
 	posted        chan func()
+	clipboard     string // Text to send to the clipboard of the terminal.
 	quit          bool
 }
 
@@ -115,6 +120,17 @@ func (u *UI) Focus(h Handler) {
 // Focused returns the widget that has the focus in the topmost layer.
 func (u *UI) Focused() Handler {
 	return u.top().focus
+}
+
+// maxClipboard is the largest text sent to the clipboard of the terminal.
+const maxClipboard = 100000
+
+// SetClipboard asks the terminal to put text on the system clipboard, with the
+// OSC 52 sequence. Terminals that do not support it ignore the request.
+func (u *UI) SetClipboard(text string) {
+	if len(text) <= maxClipboard {
+		u.clipboard = text
+	}
 }
 
 // Quit makes Run return.
@@ -252,6 +268,9 @@ func (u *UI) Handle(ev input.Event) {
 	case input.Focus:
 		if ev.Gained && u.OnFocus != nil {
 			u.OnFocus()
+		}
+		if !ev.Gained && u.OnBlur != nil {
+			u.OnBlur()
 		}
 	case input.Quit:
 		u.Quit()
@@ -411,6 +430,16 @@ func (u *UI) Run() (err error) {
 			if err := renderer.Render(buf, cursor); err != nil {
 				return err
 			}
+		}
+		if u.clipboard != "" {
+			// The Linux console does not understand the sequence.
+			if os.Getenv("TERM") != "linux" {
+				data := base64.StdEncoding.EncodeToString([]byte(u.clipboard))
+				if _, err := io.WriteString(t, "\x1b]52;c;"+data+"\x07"); err != nil {
+					return err
+				}
+			}
+			u.clipboard = ""
 		}
 
 		select {

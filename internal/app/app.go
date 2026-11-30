@@ -39,6 +39,10 @@ type App struct {
 	hideBar  bool
 	menu     *ui.MenuBar
 
+	config    state.Config
+	clipboard clipboard
+	asking    bool // Whether the question about unsaved changes is open.
+
 	gitBusy bool
 	pending sync.WaitGroup // The background work to finish before exiting.
 	// inline makes background work run at once, for the tests.
@@ -51,6 +55,10 @@ func New(store state.Store, paths []string) (*App, error) {
 	a.bar = &projectBar{app: a}
 	a.ui = ui.New(&workspace{app: a})
 	a.ui.OnFocus = a.refresh
+	a.ui.OnBlur = func() { a.autoSave(0) }
+	a.clipboard.ui = a.ui
+	config, configErr := store.Config()
+	a.config = config
 	a.bind()
 	a.menu = a.newMenu()
 	a.ui.Menu = a.menu
@@ -60,6 +68,9 @@ func New(store state.Store, paths []string) (*App, error) {
 	}
 
 	var problems []error
+	if configErr != nil {
+		problems = append(problems, fmt.Errorf("The settings were not read: %w", configErr))
+	}
 	for _, path := range paths {
 		if err := a.open(path); err != nil {
 			var broken *sessionError
@@ -90,7 +101,7 @@ func (a *App) Run() error {
 			case <-done:
 				return
 			case <-ticker.C:
-				a.ui.Post(a.refresh)
+				a.ui.Post(a.tick)
 			}
 		}
 	}()
@@ -101,6 +112,9 @@ func (a *App) Run() error {
 		return err
 	}
 	a.pending.Wait()
+	// When the program is asked to terminate there is no time to ask, but
+	// automatic saving still applies.
+	a.autoSave(0)
 	return errors.Join(err, a.saveSessions())
 }
 
@@ -199,18 +213,25 @@ func (a *App) activate(i int) {
 	a.refreshGit()
 }
 
-// closeProject saves and removes the active project.
+// closeProject saves the session of the active project and removes it, after
+// asking about unsaved changes.
 func (a *App) closeProject() {
-	p := a.current()
-	if p == nil {
+	if p := a.current(); p != nil {
+		a.confirmClose(p.docs, func() { a.removeProject(p) })
+	}
+}
+
+func (a *App) removeProject(p *project) {
+	i := slices.Index(a.projects, p)
+	if i < 0 {
 		return
 	}
 	if err := a.store.SaveSession(p.root, p.session()); err != nil {
 		a.report(err)
 		return
 	}
-	a.projects = slices.Delete(a.projects, a.active, a.active+1)
-	a.activate(min(a.active, len(a.projects)-1))
+	a.projects = slices.Delete(a.projects, i, i+1)
+	a.activate(min(i, len(a.projects)-1))
 }
 
 func (a *App) saveSessions() error {
@@ -219,6 +240,37 @@ func (a *App) saveSessions() error {
 		errs = append(errs, a.store.SaveSession(p.root, p.session()))
 	}
 	return errors.Join(errs...)
+}
+
+// tick runs the periodic work.
+func (a *App) tick() {
+	a.refresh()
+	a.autoSave(autoSaveDelay)
+}
+
+// updateTabs marks the modified files in the tabs.
+func (a *App) updateTabs() {
+	if p := a.current(); p != nil {
+		p.updateTabs()
+	}
+}
+
+// clipboard keeps the copied text, and offers it to the system through the
+// terminal.
+type clipboard struct {
+	ui   *ui.UI
+	text string
+}
+
+// Get returns the text copied inside ApCode.
+func (c *clipboard) Get() string {
+	return c.text
+}
+
+// Set stores a copied text.
+func (c *clipboard) Set(text string) {
+	c.text = text
+	c.ui.SetClipboard(text)
 }
 
 // refresh reads again what other programs may have changed.
@@ -259,8 +311,8 @@ func (a *App) statusRight() string {
 	if p == nil {
 		return ""
 	}
-	if d := p.document(); d != nil && a.ui.Focused() == ui.Handler(d) {
-		return d.position()
+	if d := p.document(); d != nil && (a.ui.Focused() == d.handler() || d.conflict) {
+		return d.status()
 	}
 	return ""
 }

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -195,6 +196,12 @@ func (a *App) deleteDialog() {
 	if n.dir {
 		what = "the folder " + n.name + " and everything in it"
 	}
+	for _, d := range p.docs {
+		if d.modified() && within(rel, d.rel) {
+			what += ". Unsaved changes stay open in their tabs"
+			break
+		}
+	}
 	permanently := &ui.Checkbox{Label: "Delete Permanently"}
 	d := &ui.Dialog{
 		Title:  "Delete",
@@ -241,6 +248,66 @@ func (a *App) remove(p *project, rel string, permanently bool) {
 			a.refreshGit()
 		}
 	})
+}
+
+func (a *App) goToDialog() {
+	p := a.current()
+	if p == nil || p.document() == nil || p.document().edit == nil {
+		return
+	}
+	d := p.document()
+	a.prompt("Go to Line", "Line, or line:column", "", func(s string) error {
+		lineText, columnText, hasColumn := strings.Cut(strings.TrimSpace(s), ":")
+		line, err := strconv.Atoi(lineText)
+		column := 1
+		if err == nil && hasColumn {
+			column, err = strconv.Atoi(columnText)
+		}
+		if err != nil {
+			return errors.New("Write a number, such as 12 or 12:4.")
+		}
+		d.edit.GoTo(line, column)
+		a.ui.Focus(d.handler())
+		return nil
+	})
+}
+
+func (a *App) editorSettingsDialog() {
+	autoSave := &ui.Checkbox{Label: "Auto Save", Checked: a.config.AutoSave}
+	softWrap := &ui.Checkbox{Label: "Soft Wrap", Checked: a.config.SoftWrap}
+	d := &ui.Dialog{
+		Title:  "Editor Settings",
+		Width:  dialogWidth,
+		Height: 11,
+		Body: stack{
+			{autoSave, 1},
+			{&ui.Label{Text: "Files are saved a moment after you stop typing.", Secondary: true}, 2},
+			{softWrap, 1},
+			{&ui.Label{Text: "Long lines continue on the next row.", Secondary: true}, 1},
+		},
+	}
+	d.Buttons = []*ui.Button{
+		{Label: "Save", OnPress: func() {
+			d.Close()
+			a.config.AutoSave = autoSave.Checked
+			a.setWrap(softWrap.Checked)
+		}},
+		{Label: "Cancel", OnPress: d.Close},
+	}
+	a.ui.Open(d)
+}
+
+// setWrap changes soft wrapping in every editor, and writes the settings.
+func (a *App) setWrap(wrap bool) {
+	a.config.SoftWrap = wrap
+	for _, d := range a.documents() {
+		if d.edit != nil {
+			d.edit.Wrap = wrap
+		}
+	}
+	if err := a.store.SaveConfig(a.config); err != nil {
+		a.report(err)
+	}
 }
 
 func (a *App) openDialog() {

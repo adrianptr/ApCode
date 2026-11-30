@@ -61,15 +61,15 @@ is released when every phase is complete.
 
 ## Phase 4: code editor
 
-- [ ] Text buffer based on a piece table.
-- [ ] Multiple tabs per project.
-- [ ] Cursor movement, selection, clipboard (internal and OSC 52).
-- [ ] Undo and redo.
-- [ ] Find and replace, go to line.
-- [ ] Line numbers, current line, soft wrap toggle.
-- [ ] Syntax highlighting with small built-in tokenizers.
-- [ ] Line endings, encodings and tab settings detection.
-- [ ] Large file handling.
+- [x] Text buffer based on a piece table.
+- [x] Multiple tabs per project.
+- [x] Cursor movement, selection, clipboard (internal and OSC 52).
+- [x] Undo and redo.
+- [x] Find and replace, go to line.
+- [x] Line numbers, current line, soft wrap toggle.
+- [x] Syntax highlighting with small built-in tokenizers.
+- [x] Line endings, encodings and tab settings detection.
+- [x] Large file handling.
 
 ## Phase 5: git panel
 

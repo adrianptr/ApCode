@@ -28,6 +28,7 @@ type project struct {
 	tree *tree
 	tabs *ui.TabStrip
 	docs []*document // One for each tab.
+	find *findBar
 
 	gitPanel   *placeholder
 	agentPanel *placeholder
@@ -46,6 +47,7 @@ func newProject(a *App, root string) *project {
 		agentPanel: &placeholder{text: "Agents are not available yet."},
 	}
 	p.tree = newTree(a, root, p.openFile)
+	p.find = newFindBar(p)
 
 	p.explorer = &ui.Pane{Widget: &ui.Frame{Title: "Explorer", Body: p.tree}, Size: explorerWidth, Min: 14}
 	p.editor = &ui.Pane{Widget: &ui.Frame{Title: "Editor", Body: &editorArea{p}}, Min: 20}
@@ -68,7 +70,7 @@ func (p *project) document() *document {
 func (p *project) openFile(rel string) {
 	i := slices.IndexFunc(p.docs, func(d *document) bool { return d.rel == rel })
 	if i < 0 {
-		p.docs = append(p.docs, openDocument(rel, p.tree.full(rel)))
+		p.docs = append(p.docs, openDocument(p.app, rel, p.tree.full(rel)))
 		i = len(p.docs) - 1
 		p.updateTabs()
 	}
@@ -83,9 +85,9 @@ func (p *project) selectTab(i int) {
 	focused := p.app.ui.Focused()
 	p.tabs.Select(i)
 	// The focus follows the file, unless it is elsewhere.
-	onDocument := slices.ContainsFunc(p.docs, func(d *document) bool { return focused == ui.Handler(d) })
+	onDocument := slices.ContainsFunc(p.docs, func(d *document) bool { return focused == d.handler() })
 	if onDocument || focused == ui.Handler(p.tree) {
-		p.app.ui.Focus(p.document())
+		p.app.ui.Focus(p.document().handler())
 	}
 }
 
@@ -101,8 +103,9 @@ func (p *project) closeTab(i int) {
 	p.tabs.Active = max(active, 0)
 	p.updateTabs()
 	if d := p.document(); d != nil {
-		p.app.ui.Focus(d)
+		p.app.ui.Focus(d.handler())
 	} else {
+		p.find.open = false
 		p.app.ui.Focus(p.tree)
 	}
 }
@@ -120,6 +123,10 @@ func (p *project) updateTabs() {
 		if count[name] > 1 {
 			name = d.rel
 		}
+		// An asterisk marks the changes that are not saved.
+		if d.modified() {
+			name += "*"
+		}
 		if d.deleted {
 			name += " (deleted)"
 		}
@@ -136,10 +143,11 @@ func (p *project) refresh() {
 	p.updateTabs()
 }
 
-// removed closes the tabs of what was deleted at rel.
+// removed closes the tabs of what was deleted at rel. Tabs with unsaved
+// changes stay open, so that nothing typed is lost.
 func (p *project) removed(rel string) {
 	for i := len(p.docs) - 1; i >= 0; i-- {
-		if within(rel, p.docs[i].rel) {
+		if within(rel, p.docs[i].rel) && !p.docs[i].modified() {
 			p.closeTab(i)
 		}
 	}
@@ -152,7 +160,11 @@ func (p *project) renamed(from, to string) {
 		if within(from, d.rel) {
 			d.rel = to + strings.TrimPrefix(d.rel, from)
 			d.path = p.tree.full(d.rel)
-			d.load()
+			// The text, with its unsaved changes, is kept.
+			if d.edit == nil {
+				d.load()
+			}
+			d.note()
 		}
 	}
 	p.updateTabs()
@@ -203,7 +215,7 @@ func (p *project) restore(s state.Session) {
 			continue
 		}
 		if info, err := os.Stat(p.tree.full(rel)); err == nil && info.Mode().IsRegular() {
-			p.docs = append(p.docs, openDocument(rel, p.tree.full(rel)))
+			p.docs = append(p.docs, openDocument(p.app, rel, p.tree.full(rel)))
 		}
 	}
 	p.tabs.Active = max(min(s.Active, len(p.docs)-1), 0)
@@ -242,9 +254,33 @@ func (e *editorArea) Draw(c ui.Canvas) {
 		(&ui.Label{Text: "Open a file from the explorer.", Secondary: true}).Draw(c)
 		return
 	}
+	e.p.updateTabs()
 	e.p.tabs.Draw(c.Sub(ui.Rect{W: w, H: 1}))
 	c.Text(0, 1, strings.Repeat("─", w), c.Theme().Dim)
-	d.Draw(c.Sub(ui.Rect{Y: 2, W: w, H: max(h-2, 0)}))
+
+	bar := 0
+	if d.edit != nil {
+		bar = e.p.find.height()
+	}
+	body := max(h-2-bar, 0)
+	// Escape in the text closes the search too.
+	inner := c.Sub(ui.Rect{Y: 2, W: w, H: body})
+	if bar > 0 {
+		inner = inner.WithScope(e)
+	}
+	d.widget().Draw(inner)
+	if bar > 0 {
+		e.p.find.Draw(c.Sub(ui.Rect{Y: 2 + body, W: w, H: bar}))
+	}
+}
+
+// HandleKey closes the search bar.
+func (e *editorArea) HandleKey(k input.Key) bool {
+	if k != (input.Key{Code: input.KeyEscape}) {
+		return false
+	}
+	e.p.find.close()
+	return true
 }
 
 // placeholder stands for a section that is not implemented yet. It can take

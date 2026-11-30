@@ -1,200 +1,200 @@
 package app
 
 import (
-	"bytes"
+	"errors"
 	"fmt"
-	"io"
+	"io/fs"
 	"os"
-	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
+	"github.com/aptecstudio/apcode/internal/editor"
 	"github.com/aptecstudio/apcode/internal/input"
+	"github.com/aptecstudio/apcode/internal/keymap"
+	"github.com/aptecstudio/apcode/internal/syntax"
+	"github.com/aptecstudio/apcode/internal/textfile"
 	"github.com/aptecstudio/apcode/internal/ui"
-	"github.com/aptecstudio/apcode/internal/width"
 )
 
-const (
-	// maxPreview is the largest file shown.
-	maxPreview = 2 << 20
-	tabSize    = 4
-)
+// autoSaveDelay is how long a file must be left alone before it is saved
+// automatically.
+const autoSaveDelay = time.Second
 
-// document is the read only preview of a file.
+// document is a file open in a tab. When it cannot be edited, edit is nil and
+// message says why.
 type document struct {
+	app     *App
 	rel     string // The path from the root of the project, with slashes.
 	path    string
-	lines   []string
-	message string // Shown instead of the content.
+	edit    *editor.Editor
+	message *placeholder
+
+	format textfile.Format
+	stamp  textfile.Stamp // The content that was read or written last.
+	// The state of the file on the disk, to notice changes cheaply.
 	modTime time.Time
 	size    int64
-	deleted bool
 
-	top, left int // The first line and column shown.
-	height    int
+	deleted  bool
+	conflict bool // Whether the file changed while the text was modified.
+	changed  time.Time
+	autoFail bool // Whether the last automatic save failed.
 }
 
-func openDocument(rel, path string) *document {
-	d := &document{rel: rel, path: path}
+func openDocument(a *App, rel, path string) *document {
+	d := &document{app: a, rel: rel, path: path}
 	d.load()
 	return d
 }
 
-// load reads the file. Only regular files are opened, because opening a pipe
-// or a device could block the program.
+// load reads the file, replacing what the document holds.
 func (d *document) load() {
-	d.lines, d.message, d.deleted = nil, "", false
-
-	info, err := os.Stat(d.path)
+	d.note()
+	text, format, stamp, err := textfile.Read(d.path)
+	d.deleted, d.conflict, d.autoFail = false, false, false
 	if err != nil {
-		d.message = "The file cannot be read: " + err.Error()
-		return
-	}
-	d.modTime, d.size = info.ModTime(), info.Size()
-	switch {
-	case !info.Mode().IsRegular():
-		d.message = "This is not a regular file."
-		return
-	case info.Size() > maxPreview:
-		d.message = "The file is too large to preview."
-		return
-	}
-
-	f, err := os.Open(d.path)
-	if err != nil {
-		d.message = "The file cannot be read: " + err.Error()
-		return
-	}
-	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, maxPreview))
-	switch {
-	case err != nil:
-		d.message = "The file cannot be read: " + err.Error()
-	case bytes.IndexByte(data, 0) >= 0:
-		d.message = "This is a binary file."
-	default:
-		text := strings.TrimSuffix(string(data), "\n")
-		for _, line := range strings.Split(text, "\n") {
-			d.lines = append(d.lines, display(strings.TrimSuffix(line, "\r")))
+		reason := err.Error()
+		var path *fs.PathError
+		if errors.As(err, &path) {
+			reason = "The file cannot be read: " + reason
 		}
+		d.edit, d.message = nil, &placeholder{text: reason}
+		return
+	}
+	d.format, d.stamp, d.message = format, stamp, nil
+	if d.edit != nil {
+		d.edit.Reset(text)
+		return
+	}
+
+	first, _, _ := strings.Cut(text, "\n")
+	e := editor.New(text, syntax.ForFile(d.path, first))
+	e.Wrap = d.app.config.SoftWrap
+	e.Clipboard = &d.app.clipboard
+	e.Lookup = func(k input.Key) (keymap.Command, bool) {
+		b, ok := d.app.ui.Keys.Lookup(k)
+		return b.Command, ok
+	}
+	e.OnChange = func() { d.changed = time.Now() }
+	d.edit = e
+}
+
+// note records the time and the size of the file on the disk.
+func (d *document) note() {
+	if info, err := os.Stat(d.path); err == nil {
+		d.modTime, d.size = info.ModTime(), info.Size()
 	}
 }
 
-// display replaces tabs with spaces and control characters with U+FFFD.
-func display(line string) string {
-	var b strings.Builder
-	column := 0
-	for _, r := range line {
-		if r == '\t' {
-			n := tabSize - column%tabSize
-			b.WriteString(strings.Repeat(" ", n))
-			column += n
-			continue
-		}
-		if unicode.IsControl(r) {
-			r = unicode.ReplacementChar
-		}
-		b.WriteRune(r)
-		column += width.Rune(r)
+// handler returns the widget of the document that takes the focus.
+func (d *document) handler() ui.Handler {
+	if d.edit != nil {
+		return d.edit
 	}
-	return b.String()
+	return d.message
 }
 
-// refresh reads the file again if it changed on the disk.
+func (d *document) widget() ui.Widget {
+	return d.handler()
+}
+
+func (d *document) modified() bool {
+	return d.edit != nil && d.edit.Modified()
+}
+
+// refresh notices what other programs did to the file. A file with no unsaved
+// change is read again; otherwise the user decides when saving.
 func (d *document) refresh() {
 	info, err := os.Stat(d.path)
 	switch {
-	case os.IsNotExist(err):
-		// The last content stays visible.
+	case errors.Is(err, fs.ErrNotExist):
+		// The content stays, and saving creates the file again.
 		d.deleted = true
+		return
 	case err != nil:
-	case d.deleted || !info.ModTime().Equal(d.modTime) || info.Size() != d.size:
-		d.load()
-	}
-}
-
-func (d *document) position() string {
-	if d.message != "" {
-		return ""
-	}
-	return fmt.Sprintf("line %d of %d", d.top+1, len(d.lines))
-}
-
-// Draw shows the line numbers and the text.
-func (d *document) Draw(c ui.Canvas) {
-	w, h := c.Size()
-	d.height = h
-	c.Interactive(d)
-	if d.message != "" {
-		(&ui.Label{Text: d.message, Secondary: true}).Draw(c)
+		return
+	case !d.deleted && info.ModTime().Equal(d.modTime) && info.Size() == d.size:
 		return
 	}
 
-	d.top = max(min(d.top, len(d.lines)-h), 0)
-	digits := max(len(strconv.Itoa(len(d.lines))), 3)
-	text := c.Sub(ui.Rect{X: digits + 2, W: max(w-digits-2, 0), H: h})
-	for y := range h {
-		i := d.top + y
-		if i >= len(d.lines) {
-			break
-		}
-		c.Text(0, y, fmt.Sprintf("%*d", digits, i+1), c.Theme().LineNumber)
-		text.Text(-d.left, y, d.lines[i], c.Theme().Screen)
+	if d.modified() {
+		d.note()
+		stamp, err := textfile.Current(d.path)
+		d.deleted = false
+		d.conflict = err != nil || stamp != d.stamp
+		return
+	}
+	if stamp, err := textfile.Current(d.path); err == nil && stamp == d.stamp && d.edit != nil {
+		d.note()
+		d.deleted = false
+		return
+	}
+	d.load()
+}
+
+// onDisk reports whether the file still holds what was read or written last.
+// A missing file counts as unchanged, because nothing would be lost.
+func (d *document) onDisk() (bool, error) {
+	stamp, err := textfile.Current(d.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return true, nil
+	}
+	return stamp == d.stamp, err
+}
+
+// write saves the text, whatever the disk holds.
+func (d *document) write() error {
+	stamp, err := textfile.Write(d.path, d.edit.Text(), d.format)
+	if err != nil {
+		return err
+	}
+	d.stamp = stamp
+	d.edit.MarkSaved()
+	d.deleted, d.conflict, d.autoFail = false, false, false
+	d.note()
+	return nil
+}
+
+// needsSave reports whether saving would change the disk.
+func (d *document) needsSave() bool {
+	return d.edit != nil && (d.edit.Modified() || d.deleted)
+}
+
+// autoSave saves the file when that cannot destroy anything. It never
+// overwrites a change made by another program, nor creates a deleted file.
+func (d *document) autoSave(now time.Time, delay time.Duration) {
+	if !d.modified() || d.deleted || d.conflict || now.Sub(d.changed) < delay {
+		return
+	}
+	same, err := d.onDisk()
+	switch {
+	case err == nil && !same:
+		d.conflict = true
+		return
+	case err == nil:
+		err = d.write()
+	}
+	// The same failure is reported only once.
+	if err != nil && !d.autoFail {
+		d.autoFail = true
+		d.app.report(fmt.Errorf("%s was not saved: %w", d.rel, err))
 	}
 }
 
-func (d *document) scroll(lines, columns int) {
-	d.top = max(min(d.top+lines, len(d.lines)-d.height), 0)
-	d.left = max(d.left+columns, 0)
-}
-
-// Handle scrolls the text.
-func (d *document) Handle(ev input.Event) bool {
-	switch ev := ev.(type) {
-	case input.Mouse:
-		switch ev.Button {
-		case input.WheelUp:
-			d.scroll(-3, 0)
-		case input.WheelDown:
-			d.scroll(3, 0)
-		case input.WheelLeft:
-			d.scroll(0, -tabSize)
-		case input.WheelRight:
-			d.scroll(0, tabSize)
-		}
-		return true
-	case input.Key:
-		if ev.Mod != 0 {
-			return false
-		}
-		page := max(d.height-1, 1)
-		switch ev.Code {
-		case input.KeyUp:
-			d.scroll(-1, 0)
-		case input.KeyDown:
-			d.scroll(1, 0)
-		case input.KeyLeft:
-			d.scroll(0, -tabSize)
-		case input.KeyRight:
-			d.scroll(0, tabSize)
-		case input.KeyPageUp:
-			d.scroll(-page, 0)
-		case input.KeyPageDown:
-			d.scroll(page, 0)
-		case input.KeyHome:
-			d.top, d.left = 0, 0
-		case input.KeyEnd:
-			d.scroll(len(d.lines), 0)
-		default:
-			return false
-		}
-		return true
+// status describes the file for the status bar.
+func (d *document) status() string {
+	if d.edit == nil {
+		return ""
 	}
-	return false
-}
-
-// Hints describes the keys of the preview.
-func (d *document) Hints() []ui.Hint {
-	return []ui.Hint{{Key: "up/down", Text: "scroll"}, {Key: "ctrl+w", Text: "close tab"}}
+	line, column := d.edit.Position()
+	position := fmt.Sprintf("ln %d, col %d", line, column)
+	// The warning takes the place of the format, to fit in the bar.
+	if d.conflict {
+		return "changed on disk  " + position
+	}
+	text := fmt.Sprintf("%s  %s  %s", position, d.format.Encoding, d.format.EOL())
+	if lang := d.edit.Language(); lang != nil {
+		text += "  " + lang.Name
+	}
+	return text
 }

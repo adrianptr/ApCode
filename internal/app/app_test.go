@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aptecstudio/apcode/internal/input"
 	"github.com/aptecstudio/apcode/internal/keymap"
@@ -160,15 +161,15 @@ func TestLayoutAndTree(t *testing.T) {
 	h.reject("tool/")
 }
 
-func TestPreviewAndTabs(t *testing.T) {
+func TestOpenAndTabs(t *testing.T) {
 	h := start(t)
 	h.choose("README.md")
 	h.press("enter")
-	h.expect("README.md", "  1  readme", "line 1 of 1")
+	h.expect("README.md", "  1  readme", "ln 1, col 1  utf-8  lf  markdown")
 
 	h.choose("cmd/tool/main.go")
 	h.press("enter")
-	h.expect("  4      println()", "line 1 of 5")
+	h.expect("  4      println()", "  go")
 
 	p := h.a.current()
 	h.press("alt+left")
@@ -184,24 +185,315 @@ func TestPreviewAndTabs(t *testing.T) {
 }
 
 func TestUnreadableDocuments(t *testing.T) {
-	dir := t.TempDir()
-	check := func(content, want string) {
-		t.Helper()
-		path := filepath.Join(dir, "f")
-		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if d := openDocument("f", path); !strings.Contains(d.message, want) {
-			t.Errorf("message = %q, want %q", d.message, want)
+	h := start(t)
+	path := filepath.Join(h.root, "data.bin")
+	if err := os.WriteFile(path, []byte("a\x00b"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.a.refresh()
+	h.choose("data.bin")
+	h.press("enter")
+	h.expect("This is a binary file.")
+	h.press("x", "ctrl+s", "ctrl+f", "ctrl+l", "ctrl+w")
+	h.expect("Open a file from the explorer.")
+}
+
+// open opens a file of the project and returns its document.
+func (h *harness) open(rel string) *document {
+	h.t.Helper()
+	h.choose(rel)
+	h.press("enter")
+	return h.a.current().document()
+}
+
+func (h *harness) read(rel string) string {
+	h.t.Helper()
+	data, err := os.ReadFile(filepath.Join(h.root, filepath.FromSlash(rel)))
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return string(data)
+}
+
+// change writes a file as another program would.
+func (h *harness) change(rel, content string) {
+	h.t.Helper()
+	if err := os.WriteFile(filepath.Join(h.root, filepath.FromSlash(rel)), []byte(content), 0o644); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+func TestEditAndSave(t *testing.T) {
+	h := start(t)
+	d := h.open("README.md")
+
+	h.typeText("my ")
+	h.expect("README.md*", "my readme")
+	if h.read("README.md") != "readme\n" {
+		t.Fatal("the file changed without being saved")
+	}
+	h.press("ctrl+s")
+	h.reject("README.md*")
+	if h.read("README.md") != "my readme\n" || d.modified() {
+		t.Fatalf("saved %q", h.read("README.md"))
+	}
+
+	h.press("ctrl+z")
+	h.expect("README.md*")
+	h.press("ctrl+y")
+	h.reject("README.md*")
+
+	// Copy in one file and paste in another.
+	h.press("ctrl+a", "ctrl+c")
+	h.open("go.mod")
+	h.press("ctrl+v")
+	h.expect("my readme", "go.mod*")
+
+	h.a.ui.Exec(cmdSaveAll)
+	h.draw()
+	if h.read("go.mod") != "my readme\nmodule x\n" {
+		t.Errorf("go.mod = %q", h.read("go.mod"))
+	}
+}
+
+func TestCloseAsks(t *testing.T) {
+	h := start(t)
+	h.open("README.md")
+	p := h.a.current()
+
+	// A file without changes closes at once.
+	h.press("ctrl+w")
+	if len(p.docs) != 0 {
+		t.Fatal("the tab did not close")
+	}
+
+	h.open("README.md")
+	h.typeText("x")
+	h.press("ctrl+w")
+	h.expect("Unsaved Changes", "Save the changes to README.md?")
+	h.press("esc")
+	if len(p.docs) != 1 {
+		t.Fatal("cancel must keep the tab")
+	}
+	h.press("ctrl+w", "d")
+	if len(p.docs) != 0 || h.read("README.md") != "readme\n" {
+		t.Fatal("discard failed")
+	}
+
+	h.open("README.md")
+	h.typeText("x")
+	h.press("ctrl+w", "enter")
+	if len(p.docs) != 0 || h.read("README.md") != "xreadme\n" {
+		t.Fatalf("save failed: %q", h.read("README.md"))
+	}
+}
+
+func TestQuitAndCloseProjectAsk(t *testing.T) {
+	h := start(t)
+	h.open("README.md")
+	h.typeText("1")
+	h.open("go.mod")
+	h.typeText("2")
+
+	// Quitting twice asks only once.
+	h.press("ctrl+q", "ctrl+q")
+	h.expect("2 files have unsaved changes:", "README.md", "go.mod", "<Save All>")
+	h.press("esc")
+	h.reject("Unsaved Changes")
+
+	h.a.closeProject()
+	h.draw()
+	h.expect("Unsaved Changes")
+	h.press("s")
+	if len(h.a.projects) != 0 || h.read("README.md") != "1readme\n" || h.read("go.mod") != "2module x\n" {
+		t.Fatalf("save all failed:\n%s", h.text())
+	}
+}
+
+func TestConflict(t *testing.T) {
+	h := start(t)
+	d := h.open("README.md")
+
+	// Without local changes the new content is read at once.
+	h.change("README.md", "from outside\n")
+	h.a.refresh()
+	h.draw()
+	h.expect("from outside")
+
+	h.typeText("mine ")
+	h.change("README.md", "changed again\n")
+	h.a.refresh()
+	h.draw()
+	h.expect("mine from outside", "changed on disk")
+
+	// Enter alone cancels.
+	h.press("ctrl+s")
+	h.expect("File Changed", "Overwrite", "Reload")
+	h.press("enter")
+	if h.read("README.md") != "changed again\n" || !d.modified() {
+		t.Fatal("enter must not overwrite")
+	}
+	h.press("ctrl+s", "o")
+	if h.read("README.md") != "mine from outside\n" || d.modified() || d.conflict {
+		t.Fatalf("overwrite failed: %q", h.read("README.md"))
+	}
+
+	// The check also happens when the periodic one has not run yet.
+	h.typeText("again ")
+	h.change("README.md", "third\n")
+	h.press("ctrl+s", "r")
+	h.expect("third")
+	if d.modified() || h.read("README.md") != "third\n" {
+		t.Error("reload failed")
+	}
+}
+
+func TestDeletedWhileOpen(t *testing.T) {
+	h := start(t)
+	d := h.open("README.md")
+	h.typeText("kept ")
+
+	// Deleting from the tree keeps a tab with unsaved changes.
+	h.choose("README.md")
+	h.press("delete")
+	h.expect("Unsaved changes stay open")
+	h.press("d")
+	h.expect("README.md* (deleted)", "kept readme")
+	h.a.ui.Focus(d.handler())
+	h.draw()
+	h.press("ctrl+s")
+	if h.read("README.md") != "kept readme\n" {
+		t.Errorf("saved %q", h.read("README.md"))
+	}
+
+	// Renaming keeps the changes too.
+	h.a.ui.Focus(d.handler())
+	h.draw()
+	h.typeText("new ")
+	h.choose("README.md")
+	h.press("r")
+	for range len("README.md") {
+		h.press("backspace")
+	}
+	h.typeText("NOTES.md")
+	h.press("enter")
+	h.expect("NOTES.md*", "kept new readme")
+}
+
+func TestAutoSave(t *testing.T) {
+	h := start(t)
+	h.press("f9")
+	h.expect("Editor Settings", "[ ] Auto Save")
+	h.press("space", "s")
+	if c, err := h.store.Config(); err != nil || !c.AutoSave {
+		t.Fatalf("config = %+v, %v", c, err)
+	}
+
+	d := h.open("README.md")
+	h.typeText("auto ")
+	h.a.autoSave(time.Hour) // Not idle for long enough.
+	if h.read("README.md") != "readme\n" {
+		t.Fatal("saved while typing")
+	}
+	h.a.ui.Handle(input.Focus{})
+	if h.read("README.md") != "auto readme\n" || d.modified() {
+		t.Fatalf("not saved: %q", h.read("README.md"))
+	}
+
+	// A change made outside is never overwritten.
+	h.typeText("x")
+	h.change("README.md", "outside\n")
+	h.a.autoSave(0)
+	if h.read("README.md") != "outside\n" || !d.conflict {
+		t.Fatal("automatic saving overwrote a file")
+	}
+
+	// Closing a file in conflict still asks.
+	h.press("ctrl+w")
+	h.expect("Unsaved Changes")
+	h.press("d")
+
+	// A saved file closes without questions, and a deleted one is not
+	// created again.
+	h.open("go.mod")
+	h.typeText("y")
+	h.press("ctrl+w")
+	h.reject("Unsaved Changes")
+	h.open("go.mod")
+	h.typeText("z")
+	if err := os.Remove(filepath.Join(h.root, "go.mod")); err != nil {
+		t.Fatal(err)
+	}
+	h.a.refresh()
+	h.a.autoSave(0)
+	if h.exists("go.mod") {
+		t.Error("a deleted file was created again")
+	}
+}
+
+func TestFindReplaceAndGoTo(t *testing.T) {
+	h := start(t)
+	d := h.open("cmd/tool/main.go")
+
+	h.press("ctrl+f")
+	h.typeText("main")
+	h.press("enter")
+	h.expect("Find", "Matches: 2", "Match Case")
+	if d.edit.Selected() != "main" {
+		t.Fatalf("selected %q", d.edit.Selected())
+	}
+	h.press("enter", "f3", "shift+f3", "esc")
+	h.reject("Match Case")
+
+	h.press("ctrl+r")
+	h.expect("Replace", "< All  >")
+	for range 4 {
+		h.press("backspace")
+	}
+	h.typeText("println")
+	h.press("tab", "tab", "tab")
+	h.typeText("print")
+	p := h.a.current()
+	p.find.replaceAll()
+	h.draw()
+	h.expect("Replaced: 1", "print()")
+
+	// Escape in the text closes the bar too.
+	h.a.ui.Focus(d.handler())
+	h.draw()
+	h.press("esc")
+	h.reject("Match Case")
+
+	h.press("ctrl+l")
+	h.typeText("3:6")
+	h.press("enter")
+	if line, column := d.edit.Position(); line != 3 || column != 6 {
+		t.Errorf("position %d:%d", line, column)
+	}
+	h.press("ctrl+l")
+	h.typeText("x")
+	h.press("enter")
+	h.expect("Write a number")
+}
+
+func TestSectionsCycleAndWrap(t *testing.T) {
+	h := start(t)
+	d := h.open("README.md")
+	p := h.a.current()
+
+	// Tab belongs to the editor, and f6 leaves it.
+	h.press("tab")
+	h.expect("README.md*")
+	for _, want := range []any{p.gitPanel, p.agentPanel, p.tree, d.edit} {
+		h.press("f6")
+		if h.a.ui.Focused() != want {
+			t.Fatalf("focus = %T, want %T", h.a.ui.Focused(), want)
 		}
 	}
-	check("a\x00b", "binary")
-	check(strings.Repeat("a", maxPreview+1), "too large")
-	if d := openDocument("d", dir); !strings.Contains(d.message, "not a regular file") {
-		t.Errorf("folder message = %q", d.message)
-	}
-	if got := display("a\tb\x1b"); got != "a   b�" {
-		t.Errorf("display = %q", got)
+
+	h.press("alt+z")
+	if !d.edit.Wrap || !h.a.config.SoftWrap {
+		t.Error("soft wrap was not turned on")
 	}
 }
 

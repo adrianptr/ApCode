@@ -1,0 +1,455 @@
+package editor
+
+import (
+	"math/rand"
+	"strings"
+	"testing"
+
+	"github.com/aptecstudio/apcode/internal/input"
+	"github.com/aptecstudio/apcode/internal/keymap"
+	"github.com/aptecstudio/apcode/internal/screen"
+	"github.com/aptecstudio/apcode/internal/syntax"
+	"github.com/aptecstudio/apcode/internal/ui"
+)
+
+type harness struct {
+	t      *testing.T
+	e      *Editor
+	u      *ui.UI
+	buf    *screen.Buffer
+	cursor screen.Cursor
+}
+
+func newHarness(t *testing.T, text string, w, h int) *harness {
+	var keys keymap.Map
+	keys.Add(Copy, "copy", false, "ctrl+c")
+	keys.Add(Cut, "cut", false, "ctrl+x")
+	keys.Add(Paste, "paste", false, "ctrl+v")
+	keys.Add(Undo, "undo", false, "ctrl+z")
+	keys.Add(Redo, "redo", false, "ctrl+y")
+	keys.Add(SelectAll, "select all", false, "ctrl+a")
+
+	e := New(text, nil)
+	e.Lookup = func(k input.Key) (keymap.Command, bool) {
+		b, ok := keys.Lookup(k)
+		return b.Command, ok
+	}
+	s := &harness{t: t, e: e, u: ui.New(e), buf: screen.NewBuffer(w, h)}
+	s.draw()
+	return s
+}
+
+func (s *harness) draw() {
+	s.cursor = s.u.Draw(s.buf)
+}
+
+func (s *harness) press(keys ...string) {
+	s.t.Helper()
+	for _, name := range keys {
+		k, err := keymap.Parse(name)
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		s.u.Handle(k)
+		s.draw()
+	}
+}
+
+func (s *harness) typeText(text string) {
+	for _, r := range text {
+		s.u.Handle(input.Key{Code: input.KeyRune, Rune: r})
+		s.draw()
+	}
+}
+
+func (s *harness) mouse(x, y int, action input.Action, mod input.Mod) {
+	s.u.Handle(input.Mouse{X: x, Y: y, Button: input.ButtonLeft, Action: action, Mod: mod})
+	s.draw()
+}
+
+func (s *harness) rows() []string {
+	w, h := s.buf.Size()
+	rows := make([]string, h)
+	for y := range rows {
+		var b strings.Builder
+		for x := range w {
+			b.WriteString(s.buf.Cell(x, y).Text)
+		}
+		rows[y] = strings.TrimRight(b.String(), " ")
+	}
+	return rows
+}
+
+func (s *harness) text(want string) {
+	s.t.Helper()
+	if got := s.e.Text(); got != want {
+		s.t.Fatalf("text = %q, want %q", got, want)
+	}
+}
+
+func (s *harness) at(line, column int) {
+	s.t.Helper()
+	if l, c := s.e.Position(); l != line || c != column {
+		s.t.Fatalf("position = %d:%d, want %d:%d", l, c, line, column)
+	}
+}
+
+func TestTypingAndUndo(t *testing.T) {
+	s := newHarness(t, "", 30, 5)
+	if s.e.Modified() {
+		t.Fatal("a new editor is not modified")
+	}
+
+	s.typeText("one two")
+	s.press("enter")
+	s.typeText("x")
+	s.text("one two\nx")
+	s.at(2, 2)
+
+	// A word is undone at a time.
+	s.press("ctrl+z", "ctrl+z")
+	s.text("one two")
+	s.press("ctrl+z")
+	s.text("one ")
+	s.press("ctrl+z")
+	s.text("")
+	if s.e.Modified() {
+		t.Error("undoing everything must give the saved text")
+	}
+	s.press("ctrl+z", "ctrl+y", "ctrl+y")
+	s.text("one two")
+	s.at(1, 8)
+}
+
+func TestSavedState(t *testing.T) {
+	s := newHarness(t, "a", 30, 5)
+	s.press("end")
+	s.typeText("b")
+	s.e.MarkSaved()
+	s.typeText("c")
+	if !s.e.Modified() {
+		t.Fatal("typing after a save must modify")
+	}
+	s.press("ctrl+z")
+	s.text("ab")
+	if s.e.Modified() {
+		t.Error("undo to the saved text must not be modified")
+	}
+	s.press("ctrl+z")
+	if !s.e.Modified() {
+		t.Error("undo beyond the saved text modifies it")
+	}
+	s.e.MarkModified()
+	s.press("ctrl+y")
+	if !s.e.Modified() {
+		t.Error("after MarkModified nothing is saved")
+	}
+}
+
+func TestMovement(t *testing.T) {
+	s := newHarness(t, "  func main() {\n\ta漢e\u0301b\n\nend", 40, 6)
+
+	s.press("end")
+	s.at(1, 16)
+	s.press("home")
+	s.at(1, 3)
+	s.press("home")
+	s.at(1, 1)
+	s.press("ctrl+right", "ctrl+right")
+	s.at(1, 12)
+	s.press("ctrl+left")
+	s.at(1, 8)
+
+	// Characters with combining marks are one step.
+	s.press("down", "home", "right", "right") // Home skips the tab.
+	s.at(2, 4)
+	s.press("right")
+	s.at(2, 6)
+	s.press("left")
+	s.at(2, 4)
+
+	// The column on the screen is kept across a short line.
+	s.press("ctrl+home", "end", "down", "down", "down")
+	s.at(4, 4)
+	s.press("up", "up", "up")
+	s.at(1, 16)
+	s.press("up")
+	s.at(1, 1)
+	s.press("ctrl+end", "down")
+	s.at(4, 4)
+
+	s.e.GoTo(99, 99)
+	s.at(4, 4)
+	s.e.GoTo(2, 3)
+	s.at(2, 3)
+}
+
+func TestSelectionAndClipboard(t *testing.T) {
+	s := newHarness(t, "alpha beta\ngamma\n", 30, 6)
+
+	s.press("ctrl+shift+right", "ctrl+c", "end", "ctrl+v")
+	s.text("alpha betaalpha\ngamma\n")
+	s.press("ctrl+z", "home", "shift+right", "shift+right")
+	if s.e.Selected() != "al" {
+		t.Fatalf("selected %q", s.e.Selected())
+	}
+	s.typeText("A")
+	s.text("Apha beta\ngamma\n")
+
+	// Without a selection, the whole line.
+	s.press("ctrl+x")
+	s.text("gamma\n")
+	s.press("ctrl+v", "ctrl+v")
+	s.text("Apha beta\nApha beta\ngamma\n")
+
+	s.press("ctrl+a", "backspace")
+	s.text("")
+	s.press("ctrl+z")
+	s.u.Handle(input.Paste{Text: "x\r\ny"})
+	s.text("x\ny")
+
+	s.press("shift+up")
+	s.press("left")
+	s.at(1, 2)
+}
+
+func TestDeletion(t *testing.T) {
+	s := newHarness(t, "one two\nthree", 30, 5)
+
+	s.press("end", "ctrl+backspace")
+	s.text("one \nthree")
+	s.press("delete")
+	s.text("one three")
+	s.press("home", "ctrl+delete")
+	s.text(" three")
+	s.press("backspace")
+	s.text(" three")
+	s.press("end", "delete", "backspace")
+	s.text(" thre")
+}
+
+func TestIndentation(t *testing.T) {
+	s := newHarness(t, "if a:\n    b\n    c\n", 30, 6)
+	if s.e.IndentTabs || s.e.IndentWidth != 4 {
+		t.Fatalf("indent = %t %d", s.e.IndentTabs, s.e.IndentWidth)
+	}
+
+	// Enter keeps the indentation, and backspace removes a step.
+	s.e.GoTo(2, 6)
+	s.press("enter")
+	s.at(3, 5)
+	s.press("backspace")
+	s.at(3, 1)
+	s.press("tab")
+	s.typeText("d")
+	s.text("if a:\n    b\n    d\n    c\n")
+
+	s.press("ctrl+home", "shift+down", "shift+down", "tab")
+	s.text("    if a:\n        b\n    d\n    c\n")
+	s.at(3, 1)
+	s.press("shift+tab")
+	s.text("if a:\n    b\n    d\n    c\n")
+	s.press("ctrl+z")
+	s.text("    if a:\n        b\n    d\n    c\n")
+
+	for _, tt := range []struct {
+		text string
+		tabs bool
+		size int
+	}{
+		{"a\n\tb\n", true, 4},
+		{"a:\n  b:\n    c\n  d\n", false, 2},
+		{"/*\n * x\n */\n", true, 4},
+		{"", true, 4},
+	} {
+		if tabs, size := detectIndent(tt.text, nil); tabs != tt.tabs || (!tabs && size != tt.size) {
+			t.Errorf("detectIndent(%q) = %t, %d", tt.text, tabs, size)
+		}
+	}
+}
+
+func TestSearch(t *testing.T) {
+	s := newHarness(t, "Ab ab\nxx\nab AB", 30, 6)
+	find := func(backwards bool, line, column int) {
+		t.Helper()
+		if !s.e.Find("ab", false, backwards) {
+			t.Fatal("not found")
+		}
+		s.at(line, column)
+	}
+
+	find(false, 1, 3)
+	find(false, 1, 6)
+	find(false, 3, 3)
+	find(false, 3, 6)
+	find(false, 1, 3) // Around the end.
+	find(true, 3, 6)
+	find(true, 3, 3)
+	if s.e.Count("ab", false) != 4 || s.e.Count("ab", true) != 2 || s.e.Count("zz", false) != 0 {
+		t.Error("wrong count")
+	}
+	if s.e.Find("zz", false, false) {
+		t.Error("found a missing text")
+	}
+
+	s.e.GoTo(1, 1)
+	if s.e.Replace("ab", "z", false) {
+		t.Error("nothing is selected yet")
+	}
+	if !s.e.Replace("ab", "z", false) {
+		t.Error("the selected match was not replaced")
+	}
+	s.text("z ab\nxx\nab AB")
+
+	if n := s.e.ReplaceAll("ab", "abab", false); n != 3 {
+		t.Errorf("replaced %d", n)
+	}
+	s.text("z abab\nxx\nabab abab")
+	s.press("ctrl+z")
+	s.text("z ab\nxx\nab AB")
+}
+
+func TestScrolling(t *testing.T) {
+	var lines []string
+	for range 100 {
+		lines = append(lines, "line")
+	}
+	s := newHarness(t, strings.Join(lines, "\n")+strings.Repeat("x", 50), 20, 5)
+
+	s.press("ctrl+end")
+	if s.e.view.top != 95 || s.cursor.Y != 4 || s.e.view.left == 0 {
+		t.Fatalf("top %d, cursor %+v, left %d", s.e.view.top, s.cursor, s.e.view.left)
+	}
+	s.press("home", "pgup")
+	s.at(96, 1)
+	s.press("ctrl+home")
+	if s.e.view.top != 0 || s.cursor.Y != 0 || s.cursor.X != 5 {
+		t.Fatalf("top %d, cursor %+v", s.e.view.top, s.cursor)
+	}
+
+	// The wheel moves the view and not the cursor.
+	s.u.Handle(input.Mouse{Button: input.WheelDown})
+	s.draw()
+	s.at(1, 1)
+	if s.e.view.top != 3 || s.cursor.Visible {
+		t.Errorf("top %d, cursor %+v", s.e.view.top, s.cursor)
+	}
+}
+
+func TestWrap(t *testing.T) {
+	s := newHarness(t, "abcdefghijklmnop\nz", 15, 5)
+	s.e.Wrap = true
+	s.draw()
+
+	// The text area is ten columns wide, with one kept for the cursor.
+	want := []string{"  1  abcdefghi", "     jklmnop", "  2  z"}
+	if got := s.rows()[:3]; strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("rows = %q", got)
+	}
+	s.press("right", "down")
+	s.at(1, 11)
+	s.press("down")
+	s.at(2, 2)
+	s.press("up", "up")
+	s.at(1, 2)
+	s.press("end")
+	if s.cursor.Y != 1 || s.cursor.X != 12 {
+		t.Errorf("cursor %+v", s.cursor)
+	}
+}
+
+func TestMouse(t *testing.T) {
+	s := newHarness(t, "hello world\nsecond\tx\n", 30, 5)
+
+	s.mouse(5+6, 0, input.Press, 0)
+	s.mouse(5+6, 0, input.Release, 0)
+	s.at(1, 7)
+	if _, _, ok := s.e.Selection(); ok {
+		t.Fatal("a click does not select")
+	}
+
+	s.mouse(5, 0, input.Press, 0)
+	s.mouse(5+5, 0, input.Drag, 0)
+	s.mouse(5+5, 0, input.Release, 0)
+	if s.e.Selected() != "hello" {
+		t.Fatalf("selected %q", s.e.Selected())
+	}
+	s.mouse(5+3, 1, input.Press, input.Shift)
+	if s.e.Selected() != "hello world\nsec" {
+		t.Fatalf("selected %q", s.e.Selected())
+	}
+
+	// A click inside a tab goes to the tab, and below the text to the end.
+	s.mouse(5+7, 1, input.Press, 0)
+	s.at(2, 7)
+	s.mouse(7, 4, input.Press, 0)
+	s.at(3, 1)
+}
+
+func TestHighlight(t *testing.T) {
+	s := newHarness(t, "x /*\ny\n*/ z", 30, 5)
+	s.e.lang = syntax.ForFile("a.go", "")
+	s.draw()
+	comment := s.buf.Cell(5, 1).Style
+	plain := s.buf.Cell(8, 2).Style
+	if comment.Fg == plain.Fg {
+		t.Fatal("the comment is not highlighted")
+	}
+
+	// Removing the start of the comment changes the following lines.
+	s.press("end", "backspace", "backspace")
+	if got := s.buf.Cell(5, 1).Style.Fg; got != plain.Fg {
+		t.Errorf("line 2 is still a comment: %+v", got)
+	}
+}
+
+func TestReset(t *testing.T) {
+	s := newHarness(t, "a\nbb\nccc", 30, 5)
+	s.e.GoTo(3, 3)
+	s.typeText("x")
+	s.e.Reset("a\nbb\nccc\nd")
+	s.at(3, 4)
+	if s.e.Modified() {
+		t.Error("a reloaded text is not modified")
+	}
+	s.press("ctrl+z")
+	s.text("a\nbb\nccc\nd")
+}
+
+// TestRandomKeys checks that no sequence of keys breaks the editor, and that
+// undoing everything gives the first text again.
+func TestRandomKeys(t *testing.T) {
+	const first = "alpha\n\tbeta 漢e\u0301\n\n    gamma delta\r\nz"
+	keys := []string{
+		"a", "space", "é", "enter", "tab", "shift+tab", "backspace", "delete",
+		"left", "right", "up", "down", "shift+left", "shift+down", "shift+up", "home",
+		"end", "pgdn", "pgup", "ctrl+left", "ctrl+right", "ctrl+backspace", "ctrl+delete",
+		"ctrl+home", "ctrl+end", "ctrl+x", "ctrl+v", "ctrl+c", "ctrl+z", "ctrl+y",
+		"ctrl+a", "esc",
+	}
+	random := rand.New(rand.NewSource(7))
+	for round := range 40 {
+		s := newHarness(t, first, 12+random.Intn(20), 1+random.Intn(6))
+		s.e.Wrap = round%2 == 0
+		for range 300 {
+			s.press(keys[random.Intn(len(keys))])
+		}
+		for s.e.Modified() && len(s.e.undo) > 0 {
+			s.e.Undo()
+		}
+		s.text(first)
+	}
+}
+
+func BenchmarkDrawLargeFile(b *testing.B) {
+	e := New(strings.Repeat("func f() { return \"text\" } // comment\n", 40000),
+		syntax.ForFile("a.go", ""))
+	u := ui.New(e)
+	buf := screen.NewBuffer(120, 40)
+	u.Draw(buf)
+	e.GoTo(20000, 1)
+	for b.Loop() {
+		e.Insert("x")
+		u.Draw(buf)
+	}
+}

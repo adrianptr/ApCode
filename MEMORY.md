@@ -271,6 +271,43 @@ and a reason. Do not contradict a recorded decision without asking the human.
 - Until phase 4, files open in tabs as a read only preview, up to 2 MiB.
 - Reason: chosen by the human.
 
+### 2026-11-30: code editor
+
+- Packages: `internal/buffer` (piece table), `internal/textfile` (encodings,
+  line endings, safe writing), `internal/editor` (the widget) and
+  `internal/syntax` (tokenizers).
+- Highlighted languages: Go, Markdown, JSON, YAML, shell, HTML, CSS, SCSS,
+  JavaScript, TypeScript, C, C++, Rust, Python, PHP, Java, SQL, TOML and INI.
+  Reason: decision of the human.
+- Tokenizers work line by line. Code embedded in HTML is not highlighted.
+- Encodings: UTF-8 with or without BOM, UTF-16 with BOM, and Latin-1 for
+  other files. CRLF is kept when every line has it; mixed endings are left as
+  they are. Files with a NUL byte are not edited.
+- Files up to 64 MiB are edited; highlighting stops above 2 MiB.
+- Saving writes a temporary file and renames it over the target, following
+  links and refusing read only files.
+
+### 2026-11-30: editor shortcuts
+
+- Desktop style, chosen by the human: `ctrl+s` save, `ctrl+c`, `ctrl+x`,
+  `ctrl+v`, `ctrl+z`, `ctrl+y`, `ctrl+a`, `ctrl+f` find, `ctrl+r` replace,
+  `ctrl+l` go to line, `f3` and `shift+f3` next and previous match.
+- `alt+z` toggles soft wrap, `f6` moves to the next section (because `tab`
+  belongs to the editor), `f9` opens the editor settings.
+- Copy and cut without a selection take the whole line.
+
+### 2026-11-30: unsaved changes
+
+- Closing a tab, a project or ApCode asks only when there are unsaved
+  changes. Modified tabs are marked with `*`.
+- Auto Save is an editor setting, off by default. It saves a file about a
+  second after the last change, and when the terminal loses the focus.
+- A file changed on disk while it has unsaved changes is not touched: saving
+  asks whether to overwrite, reload or cancel. Auto Save never overwrites
+  such a file nor creates a deleted one.
+- Reason: decisions of the human.
+- Settings of the user are in `os.UserConfigDir()/apcode/config.json`.
+
 ## Conventions
 
 - Repository content is in English. Conversations follow the human's
@@ -284,6 +321,9 @@ and a reason. Do not contradict a recorded decision without asking the human.
 - The terminal layer has been run only on Linux (pseudo-terminal). Windows
   and macOS have been checked by cross-compilation and still need a run of
   `cmd/termdemo` on real machines.
+- When ApCode is terminated by a signal, or the terminal is closed, there is
+  no way to ask: without Auto Save the unsaved changes are lost. Keeping
+  drafts for this case would solve it.
 - Whether the ApCode trash needs a restore command and automatic cleanup.
 - Which agent backends to support first: HTTP providers (which ones), and
   which command-line agents for the external process backend.

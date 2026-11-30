@@ -2,8 +2,10 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
+	"github.com/aptecstudio/apcode/internal/editor"
 	"github.com/aptecstudio/apcode/internal/keymap"
 	"github.com/aptecstudio/apcode/internal/theme"
 	"github.com/aptecstudio/apcode/internal/ui"
@@ -31,6 +33,17 @@ const (
 	cmdNextProject keymap.Command = "next project"
 	cmdPrevProject keymap.Command = "previous project"
 
+	cmdSave           keymap.Command = "save"
+	cmdSaveAll        keymap.Command = "save all"
+	cmdFind           keymap.Command = "find"
+	cmdReplace        keymap.Command = "replace"
+	cmdFindNext       keymap.Command = "find next"
+	cmdFindPrevious   keymap.Command = "find previous"
+	cmdGoTo           keymap.Command = "go to line"
+	cmdWrap           keymap.Command = "soft wrap"
+	cmdNextSection    keymap.Command = "next section"
+	cmdEditorSettings keymap.Command = "editor settings"
+
 	// The commands of the folder tree, which work only while it has the
 	// focus.
 	cmdNewFile   keymap.Command = "new file"
@@ -44,7 +57,7 @@ func (a *App) bind() {
 	u := a.ui
 	u.Bind(cmdHelp, "help", false, a.help, "f1")
 	u.Bind(cmdMenu, "menu", false, func() { u.Menu.Open(u, 0) }, "f10")
-	u.Bind(cmdQuit, "quit", true, u.Quit, "ctrl+q")
+	u.Bind(cmdQuit, "quit", true, a.quit, "ctrl+q")
 	u.Bind(cmdTheme, "theme", true, func() { u.SetTheme(theme.Next(u.Theme())) }, "ctrl+t")
 
 	u.Bind(cmdExplorer, "explorer", false, a.toggle(func(p *project) *ui.Pane { return p.explorer }), "ctrl+b")
@@ -67,7 +80,34 @@ func (a *App) bind() {
 		"alt+right", "ctrl+pgdn")
 	u.Bind(cmdPrevTab, "previous tab", false, inProject(func(p *project) { p.selectTab(p.tabs.Active - 1) }),
 		"alt+left", "ctrl+pgup")
-	u.Bind(cmdCloseTab, "close tab", false, inProject(func(p *project) { p.closeTab(p.tabs.Active) }), "ctrl+w")
+	u.Bind(cmdCloseTab, "close tab", false, inProject(a.closeActiveTab), "ctrl+w")
+
+	inDocument := func(run func(p *project, d *document)) func() {
+		return inProject(func(p *project) {
+			if d := p.document(); d != nil && d.edit != nil {
+				run(p, d)
+			}
+		})
+	}
+	u.Bind(cmdSave, "save", false, inDocument(func(_ *project, d *document) { a.save(d, nil) }), "ctrl+s")
+	u.Bind(cmdSaveAll, "save all", false, func() { a.saveAll(a.documents(), nil) })
+	u.Bind(cmdFind, "find", false, inDocument(func(p *project, _ *document) { p.find.show(false) }), "ctrl+f")
+	u.Bind(cmdReplace, "replace", false, inDocument(func(p *project, _ *document) { p.find.show(true) }), "ctrl+r")
+	u.Bind(cmdFindNext, "find next", false, inDocument(func(p *project, _ *document) { p.find.find(false) }), "f3")
+	u.Bind(cmdFindPrevious, "find previous", false,
+		inDocument(func(p *project, _ *document) { p.find.find(true) }), "shift+f3")
+	u.Bind(cmdGoTo, "go to line", false, a.goToDialog, "ctrl+l")
+	u.Bind(cmdWrap, "soft wrap", false, func() { a.setWrap(!a.config.SoftWrap) }, "alt+z")
+	u.Bind(cmdNextSection, "next section", false, inProject(a.nextSection), "f6")
+	u.Bind(cmdEditorSettings, "editor settings", false, a.editorSettingsDialog, "f9")
+
+	// These are listed here, and read by the editor while it has the focus.
+	u.Keys.Add(editor.Undo, "undo", false, "ctrl+z")
+	u.Keys.Add(editor.Redo, "redo", false, "ctrl+y")
+	u.Keys.Add(editor.Cut, "cut", false, "ctrl+x")
+	u.Keys.Add(editor.Copy, "copy", false, "ctrl+c")
+	u.Keys.Add(editor.Paste, "paste", false, "ctrl+v")
+	u.Keys.Add(editor.SelectAll, "select all", false, "ctrl+a")
 	u.Bind(cmdOpenProject, "open project", false, a.openDialog, "ctrl+o")
 	u.Bind(cmdNextProject, "next project", false, func() { a.activate(a.active + 1) }, "alt+pgdn")
 	u.Bind(cmdPrevProject, "previous project", false, func() { a.activate(a.active - 1) }, "alt+pgup")
@@ -97,6 +137,37 @@ func (a *App) fileCommand(cmd keymap.Command) bool {
 		return false
 	}
 	return true
+}
+
+// closeActiveTab closes a file, after asking about unsaved changes.
+func (a *App) closeActiveTab(p *project) {
+	d := p.document()
+	if d == nil {
+		return
+	}
+	a.confirmClose([]*document{d}, func() {
+		p.closeTab(slices.Index(p.docs, d))
+	})
+}
+
+// nextSection moves the focus to the next visible section.
+func (a *App) nextSection(p *project) {
+	var sections []ui.Handler
+	add := func(pane *ui.Pane, h ui.Handler) {
+		if !pane.Hidden {
+			sections = append(sections, h)
+		}
+	}
+	add(p.explorer, p.tree)
+	if d := p.document(); d != nil {
+		sections = append(sections, d.handler())
+	}
+	add(p.gitPane, p.gitPanel)
+	add(p.agentsPane, p.agentPanel)
+	if len(sections) > 0 {
+		i := slices.Index(sections, a.ui.Focused())
+		a.ui.Focus(sections[(i+1)%len(sections)])
+	}
 }
 
 // toggle shows or hides a section of the active project.
@@ -138,6 +209,17 @@ func (a *App) newMenu() *ui.MenuBar {
 	item := func(label string, cmd keymap.Command) ui.MenuItem {
 		return ui.MenuItem{Label: label, Command: cmd, Disabled: noProject}
 	}
+	noEditor := func() bool {
+		p := a.current()
+		return p == nil || p.document() == nil || p.document().edit == nil
+	}
+	text := func(label string, cmd keymap.Command) ui.MenuItem {
+		return ui.MenuItem{Label: label, Command: cmd, Disabled: noEditor}
+	}
+	edit := func(label string, cmd keymap.Command) ui.MenuItem {
+		return ui.MenuItem{Label: label, Command: cmd, Disabled: noEditor,
+			Run: func() { a.current().document().edit.Run(cmd) }}
+	}
 	return &ui.MenuBar{
 		Right: func() string {
 			return fmt.Sprintf("Theme: %s (%s)  %s",
@@ -151,8 +233,25 @@ func (a *App) newMenu() *ui.MenuBar {
 				file("Move", cmdMove),
 				file("Delete", cmdDelete),
 				{Separator: true},
+				text("Save", cmdSave),
+				item("Save All", cmdSaveAll),
 				item("Close Tab", cmdCloseTab),
 				{Label: "Quit", Command: cmdQuit},
+			}},
+			{Title: "Edit", Items: []ui.MenuItem{
+				edit("Undo", editor.Undo),
+				edit("Redo", editor.Redo),
+				{Separator: true},
+				edit("Cut", editor.Cut),
+				edit("Copy", editor.Copy),
+				edit("Paste", editor.Paste),
+				edit("Select All", editor.SelectAll),
+				{Separator: true},
+				text("Find", cmdFind),
+				text("Replace", cmdReplace),
+				text("Find Next", cmdFindNext),
+				text("Find Previous", cmdFindPrevious),
+				text("Go to Line", cmdGoTo),
 			}},
 			{Title: "View", Items: []ui.MenuItem{
 				item("Explorer", cmdExplorer),
@@ -165,9 +264,14 @@ func (a *App) newMenu() *ui.MenuBar {
 				item("Taller Agents", cmdTaller),
 				item("Shorter Agents", cmdShorter),
 				{Separator: true},
+				item("Next Section", cmdNextSection),
+				{Label: "Soft Wrap", Command: cmdWrap},
 				{Label: "Theme", Command: cmdTheme},
 			}},
 			{Title: "Project"}, // Filled by updateMenu.
+			{Title: "Settings", Items: []ui.MenuItem{
+				{Label: "Editor", Command: cmdEditorSettings},
+			}},
 			{Title: "Help", Items: []ui.MenuItem{
 				{Label: "Shortcuts", Command: cmdHelp},
 				{Label: "About", Run: a.about},
@@ -175,6 +279,9 @@ func (a *App) newMenu() *ui.MenuBar {
 		},
 	}
 }
+
+// projectMenu is the index of the project menu in the menu bar.
+const projectMenu = 3
 
 // updateMenu lists the open projects in the project menu.
 func (a *App) updateMenu() {
@@ -199,7 +306,7 @@ func (a *App) updateMenu() {
 		}
 		items = append(items, ui.MenuItem{Label: mark + p.name, Run: func() { a.activate(i) }})
 	}
-	a.menu.Menus[2].Items = items
+	a.menu.Menus[projectMenu].Items = items
 }
 
 // help lists the shortcuts.
