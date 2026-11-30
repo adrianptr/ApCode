@@ -50,12 +50,14 @@ and a reason. Do not contradict a recorded decision without asking the human.
 - Top: project bar, one entry per open project (multi-project).
 - Left: sidebar with the folder tree of the active project.
 - Center: code editor with multiple tabs.
+- Right: git panel (branch, upstream, staged and unstaged changes, untracked
+  files, commit, push, pull, branches, history).
 - Bottom: agent panels, side by side, from one to many.
 - Last row: status bar with the main navigation shortcuts.
 - Every section except the editor and the status bar can be closed or
   reopened.
 - A settings screen configures general options, the editor, appearance,
-  keybindings and agents.
+  keybindings, git and agents.
 
 ### 2026-11-30: agents
 
@@ -64,6 +66,16 @@ and a reason. Do not contradict a recorded decision without asking the human.
   panel that asked them.
 - Agent capabilities are controlled per agent profile: file read, file write,
   command execution, network access, and the approval policy for each.
+
+### 2026-11-30: git integration
+
+- The git panel uses the `git` executable installed on the system, through
+  `os/exec`, with machine-readable output such as `status --porcelain=v2`.
+- Reason: no third-party library, and the same behavior as the user's own
+  git (configuration, credentials, hooks).
+- When git is missing, or the project is not a repository, the panel says so
+  and the rest of ApCode works normally.
+- The git panel opens and closes with `ctrl+g`, and has its own `git` menu.
 
 ### 2026-11-30: logo
 

@@ -49,8 +49,8 @@ is released when every phase is complete.
 
 ## Phase 3: workspace
 
-- [ ] Main screen layout: project bar, file tree, editor area, agent area,
-      status bar.
+- [ ] Main screen layout: project bar, file tree, editor area, git panel,
+      agent area, status bar.
 - [ ] Project bar: open, switch and close multiple projects.
 - [ ] File tree sidebar: lazy loading, expand and collapse, icons as plain
       characters only.
@@ -71,17 +71,32 @@ is released when every phase is complete.
 - [ ] Line endings, encodings and tab settings detection.
 - [ ] Large file handling.
 
-## Phase 5: settings
+## Phase 5: git panel
+
+- [ ] Git backend through the installed `git` executable, with machine-readable
+      output (`status --porcelain=v2`, `log`, `branch`).
+- [ ] Clear message when git is missing or the project is not a repository.
+- [ ] Git panel on the right, closable and resizable, one per project.
+- [ ] Current branch, upstream, commits to push and to pull.
+- [ ] Staged changes, unstaged changes and untracked files.
+- [ ] Stage, unstage and discard, per file, with confirmation for discard.
+- [ ] Diff of a file in the editor area.
+- [ ] Commit message field, commit, push and pull.
+- [ ] Branch list: switch and create.
+- [ ] Commit history with hash and summary.
+- [ ] Automatic refresh on file changes and on focus.
+
+## Phase 6: settings
 
 - [ ] Configuration model in JSON: global and per project.
 - [ ] Settings screen with sections: general, editor, appearance,
-      keybindings, agents.
+      keybindings, git, agents.
 - [ ] Agent profiles: name, backend, model, endpoint, credentials source,
       system prompt, permissions, approval policy, limits.
 - [ ] Validation and clear error messages.
 - [ ] Secrets read from environment variables, never written in plain text.
 
-## Phase 6: agent runtime
+## Phase 7: agent runtime
 
 - [ ] Agent interface and lifecycle: start, stop, cancel, restart.
 - [ ] HTTP backends with streaming (standard library only).
@@ -94,14 +109,14 @@ is released when every phase is complete.
 - [ ] Polls from agents rendered as interactive dialogs.
 - [ ] Conversation history per agent and per project.
 
-## Phase 7: multi-agent coordination
+## Phase 8: multi-agent coordination
 
 - [ ] Shared project context for all agents.
 - [ ] File conflict detection between agents and the human.
 - [ ] Task handoff between agents.
 - [ ] Activity log per project.
 
-## Phase 8: hardening and release
+## Phase 9: hardening and release
 
 - [ ] Test coverage on core packages.
 - [ ] Performance profiling on large projects.

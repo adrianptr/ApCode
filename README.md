@@ -24,8 +24,10 @@ These are design mockups of the planned interface, not captures of the
 running program.
 
 The main screen: the project bar at the top, the folder tree on the left, the
-code editor with tabs in the center, and three agents side by side at the
-bottom. One agent is asking a question through a poll, another is waiting for
+code editor with tabs in the center, the git panel on the right, and three
+agents side by side at the bottom. The git panel shows the branch, the commits
+to push and to pull, staged and unstaged changes, untracked files, the commit
+message, the branches and the history. One agent is asking a question through a poll, another is waiting for
 approval of an edit. The status bar lists the main shortcuts.
 
 ![Main screen, blue theme](docs/screenshots/main-blue.png)
@@ -46,6 +48,8 @@ Planned (see [ROADMAP.md](ROADMAP.md)):
 
 - Several projects open at the same time, in the project bar
 - Folder tree sidebar with file operations
+- Git panel: branch, commits to push and to pull, staged and unstaged
+  changes, untracked files, diff, commit, push, pull, branches and history
 - Code editor with tabs, undo and redo, search and replace, syntax
   highlighting
 - One or more AI agents in panels side by side, each with its own profile and
@@ -61,7 +65,8 @@ Planned (see [ROADMAP.md](ROADMAP.md)):
 ## Requirements
 
 - [Go](https://go.dev/dl/) 1.24 or later
-- Git
+- Git, also used at runtime by the git panel (optional: without it, the rest
+  of ApCode works normally)
 - Windows, Linux or macOS, with any terminal emulator or the native console
 
 ## Dependencies
