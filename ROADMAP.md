@@ -86,6 +86,28 @@ is released when every phase is complete.
 - [x] Commit history with hash and summary.
 - [x] Automatic refresh on file changes and on focus.
 
+## Phase 5.1: refinements
+
+- [ ] Languages: built-in English, language packs installed in `locales/`,
+      system language detection, `--lang`, language settings and installation
+      of a pack from them.
+- [ ] Italian language pack.
+- [ ] Git operations in dialogs, with an operations menu in the git panel and a
+      context menu on files.
+- [ ] Commit message written in an editor tab, then confirmed in a dialog.
+- [ ] Continue, abort and skip a stopped operation, and keep one version of a
+      conflicted file.
+- [ ] Cut every single line text that is too long with an ellipsis.
+- [ ] Test the behavior without git.
+- [ ] Select words and lines with two and three clicks.
+- [ ] Search and replace dialog: regular expressions, whole words and matches
+      across lines.
+- [ ] Selection and clipboard in text fields.
+- [ ] Trash window: restore, delete and empty.
+- [ ] Highlight scripts, styles, JSON, TypeScript and `style` attributes inside
+      HTML.
+- [ ] Very long lines: warning, forced visual wrap and fast drawing.
+
 ## Phase 6: settings
 
 - [ ] Configuration model in JSON: global and per project.

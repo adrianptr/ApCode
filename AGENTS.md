@@ -31,6 +31,8 @@ Read this file in full before doing anything else.
 - Everything inside the repository is written in English: source code,
   identifiers, file and directory names, comments, commit messages, and all
   Markdown files (`.md`), including this one.
+- The only exception is the translated text inside language packs. Their file
+  names and keys are still in English.
 
 ## 4. Questions and doubts
 
@@ -85,9 +87,10 @@ that describes the interface:
 - Classic text-mode look: solid colors, box-drawing frames, simple drop
   shadows, a menu bar, and dialog windows.
 - No glow effects, no gradients, no emoji, and no emoticons.
-- No uppercase text: never write in all caps. Names and commands (buttons,
-  menus, titles, field labels) use Title Case, messages use sentence case,
-  and key names and status bar hints are lowercase.
+- No uppercase text: never write in all caps. In English, names and commands
+  (buttons, menus, titles, field labels) use Title Case and messages use
+  sentence case. In Italian, both use sentence case. Key names and status bar
+  hints are lowercase in every language.
 - Keep decorations and badges on text and numbers to a minimum.
 - The status bar always shows the main navigation shortcuts for the current
   context.

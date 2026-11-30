@@ -341,6 +341,51 @@ and a reason. Do not contradict a recorded decision without asking the human.
 - Differences never use external diff or text conversion programs, because a
   repository can name any program there.
 
+### 2026-11-30: refinements before the settings (phase 5.1)
+
+Chosen by the human, to be implemented before phase 6. Where they differ from
+earlier entries, these replace them.
+
+- Commit: the message is written in an editor tab. After it is saved and
+  closed, a dialog asks to confirm. (The human had no preference on the order;
+  this is the agent's proposal, shown in the plan.)
+- The git panel has one `Operations` button that opens a context menu with the
+  repository actions only. A right click on a file opens a second menu with
+  the file actions, including keeping one version of a conflicted file.
+- Every git operation has its dialog. Fetch, push and pull still run in the
+  terminal.
+- Stopped operations offer Continue, Abort and Skip.
+- Double click selects a word, triple click a line.
+- Search and replace is a dialog that stays open and moves so as not to cover
+  the match. It supports regular expressions, whole words and matches across
+  lines. `enter` finds the next match and `alt+enter` adds a line to the text
+  searched.
+- Text fields have selection, copy, cut and paste.
+- The trash has a window to restore, delete and empty, and is never cleaned
+  automatically.
+- HTML highlighting covers JavaScript, CSS, JSON, TypeScript and `style`
+  attributes.
+- A line longer than 10000 characters gives a warning and forces visual wrap,
+  without changing the file. Lower the limit if drawing has problems. Only the
+  visible part of long lines is laid out.
+- Single line text that is too long is always cut with an ellipsis, wherever
+  it is. Paths keep their end. The git panel also shows the selected item in
+  the status bar, cut the same way.
+- The message shown without git stays as it is.
+
+### 2026-11-30: languages
+
+- English is built into the program and is the fallback.
+- Other languages are packs separate from the program, in `locales/` inside
+  the folder of the user settings. They are installed by copying the file, or
+  from the settings. Italian is the first one.
+- The language follows the system, and can be forced in the settings or with
+  `--lang`.
+- Italian uses sentence case.
+- Keyboard shortcuts are the same in every language.
+- Messages written by git are not translated by ApCode.
+- Reason: decisions of the human.
+
 ## Conventions
 
 - Repository content is in English. Conversations follow the human's
@@ -351,6 +396,11 @@ and a reason. Do not contradict a recorded decision without asking the human.
 
 ## Open questions
 
+- Keys to open the operations menu and the file menu of the git panel without
+  the mouse. Proposed: the plain characters `o` and `.`, only while the panel
+  has the focus.
+- Since shortcuts do not change with the language, how a translated menu or
+  button shows its letter when the word does not contain it.
 - The terminal layer has been run only on Linux (pseudo-terminal). Windows
   and macOS have been checked by cross-compilation and still need a run of
   `cmd/termdemo` on real machines.
