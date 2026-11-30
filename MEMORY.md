@@ -123,9 +123,19 @@ and a reason. Do not contradict a recorded decision without asking the human.
   `1.0.0` is the first public release.
 - The version is injected at build time with
   `-ldflags "-X github.com/aptecstudio/apcode/internal/version.Version=..."`.
-- Releases are built by GitHub Actions on `v*` tags and uploaded to GitHub
-  Releases as archives for `linux`, `darwin` and `windows`, on `amd64` and
-  `arm64`, with a `checksums.txt` file. Only official GitHub actions are used.
+- Releases are uploaded to GitHub Releases as archives for `linux`, `darwin`
+  and `windows`, on `amd64` and `arm64`, with a `checksums.txt` file.
+
+### 2026-11-30: no GitHub Actions
+
+- GitHub Actions are not used: the workflows were removed. This replaces the
+  earlier choice of building releases in a workflow.
+- Reason: decision of the human.
+- `go run ./cmd/devtool check` runs the checks, and
+  `go run ./cmd/devtool release <version>` builds the archives in `dist/`.
+  The archives are uploaded to GitHub Releases by hand.
+- Consequence: tests run only on the developer's system. The code of the other
+  systems is compiled and vetted, but running it needs a real machine.
 
 ### 2026-11-30: license
 

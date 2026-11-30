@@ -121,8 +121,11 @@ Other commands, all run from the repository root:
 | `gofmt -w .` | Formats all the files |
 | `go build ./cmd/apcode` | Builds the binary for the current system |
 
-The same checks run on every push in the CI workflow, on Windows, Linux and
-macOS.
+To run all the checks, and also vet the code for every release system:
+
+```sh
+go run ./cmd/devtool check
+```
 
 ### Cross-compiling
 
@@ -150,6 +153,7 @@ go build -ldflags "-X github.com/aptecstudio/apcode/internal/version.Version=0.1
 | --- | --- |
 | `cmd/apcode` | Program entry point |
 | `cmd/termdemo` | Development tool to test the terminal layer |
+| `cmd/devtool` | Development tool for checks and release archives |
 | `internal` | All the packages of ApCode, not importable by other modules |
 | `internal/term` | Raw mode, screen setup, events and restore |
 | `internal/input` | Input events and escape sequence decoder |
@@ -157,15 +161,22 @@ go build -ldflags "-X github.com/aptecstudio/apcode/internal/version.Version=0.1
 | `internal/width` | Cell width of Unicode characters |
 | `docs/logo` | The icon in every size and format |
 | `docs/screenshots` | Images used in this file |
-| `.github/workflows` | CI and release workflows |
 
 ## Releases
 
 Prebuilt binaries for Windows, Linux and macOS, on `amd64` and `arm64`, are
 published on [GitHub Releases](https://github.com/aptecstudio/ApCode/releases)
-with a `checksums.txt` file. They are built by the release workflow when a
-`v*` tag is pushed. Version `1.0.0` will be the first release, when the
-roadmap is complete.
+with a `checksums.txt` file. Version `1.0.0` will be the first release, when
+the roadmap is complete.
+
+The archives are built on the maintainer's machine, from a clean working tree
+at the release tag, and then uploaded to the release:
+
+```sh
+go run ./cmd/devtool release 1.0.0
+```
+
+The files to upload are written to `dist/`.
 
 ## Contributing
 

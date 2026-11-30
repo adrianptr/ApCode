@@ -73,7 +73,8 @@ Read this file in full before doing anything else.
 - The version stays below `1.0.0` during development. Version `1.0.0` is
   released when the roadmap is complete.
 - Releases are published on GitHub Releases for Windows, Linux and macOS,
-  built by the workflow in `.github/workflows/release.yml` from a `v*` tag.
+  built locally from a `v*` tag with `go run ./cmd/devtool release`.
+- GitHub Actions are not used. Do not add workflows to the repository.
 - Never create or push a tag without explicit consent from the human.
 
 ## 9. User interface rules
