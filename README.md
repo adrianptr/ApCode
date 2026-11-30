@@ -64,7 +64,7 @@ Planned (see [ROADMAP.md](ROADMAP.md)):
 
 ## Requirements
 
-- [Go](https://go.dev/dl/) 1.24 or later
+- [Go](https://go.dev/dl/) 1.26 or later
 - Git, also used at runtime by the git panel (optional: without it, the rest
   of ApCode works normally)
 - Windows, Linux or macOS, with any terminal emulator or the native console
@@ -74,8 +74,7 @@ Planned (see [ROADMAP.md](ROADMAP.md)):
 ApCode uses as few dependencies as possible: it is built on the Go standard
 library, and its text user interface framework is part of the project.
 
-At the moment the project has no third-party dependencies. The only modules
-allowed, to be added when the terminal layer needs them, are maintained by
+The only third-party modules, used by the terminal layer, are maintained by
 the Go project:
 
 | Module | Purpose |
@@ -99,7 +98,14 @@ go build -o apcode.exe ./cmd/apcode
 .\apcode.exe --version
 ```
 
-You can also run it without building a binary:
+To try the terminal layer (keys, mouse, paste, resizing and colors), run the
+development tool, and quit it with `ctrl+q`:
+
+```sh
+go run ./cmd/termdemo
+```
+
+You can also run ApCode without building a binary:
 
 ```sh
 go run ./cmd/apcode --version
@@ -143,7 +149,12 @@ go build -ldflags "-X github.com/aptecstudio/apcode/internal/version.Version=0.1
 | Path | Content |
 | --- | --- |
 | `cmd/apcode` | Program entry point |
+| `cmd/termdemo` | Development tool to test the terminal layer |
 | `internal` | All the packages of ApCode, not importable by other modules |
+| `internal/term` | Raw mode, screen setup, events and restore |
+| `internal/input` | Input events and escape sequence decoder |
+| `internal/screen` | Colors, cell buffer and renderer |
+| `internal/width` | Cell width of Unicode characters |
 | `docs/logo` | The icon in every size and format |
 | `docs/screenshots` | Images used in this file |
 | `.github/workflows` | CI and release workflows |

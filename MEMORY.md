@@ -131,6 +131,48 @@ and a reason. Do not contradict a recorded decision without asking the human.
 
 - GNU General Public License v3.0, copyright Adriano Calogero Patrizio.
 
+### 2026-11-30: minimum Go version 1.26
+
+- `go.mod` requires Go 1.26.0, with `golang.org/x/sys` v0.50.0 and
+  `golang.org/x/term` v0.48.0.
+- Reason: the latest releases of the two allowed modules require it, and the
+  human preferred them over keeping Go 1.24.
+
+### 2026-11-30: character widths
+
+- ApCode computes cell widths itself, in `internal/width`. Combining and
+  invisible characters come from the `unicode` package; wide characters come
+  from a table generated from `EastAsianWidth.txt` by `gen.go` and committed.
+- Reason: no new dependency.
+- Characters of ambiguous width take one cell. Emoji sequences joined into one
+  glyph are not measured as a unit; the renderer repositions the cursor after
+  every non-ASCII cell, so a different terminal width cannot shift the rest of
+  the line.
+- Run `go generate ./internal/width` when the Go toolchain moves to a new
+  Unicode version.
+
+### 2026-11-30: terminal layer
+
+- Packages: `internal/term` (modes, events, restore), `internal/input`
+  (events and decoder), `internal/screen` (colors, cell buffer, renderer) and
+  `internal/width`.
+- Mouse reports are always on (buttons, drag and wheel; no plain motion).
+  Terminals usually keep their own text selection available with `shift`.
+- A lone escape byte is reported as the `esc` key after 50 ms.
+- The first termination signal becomes a quit event, so that the program can
+  shut down cleanly; a second one restores the terminal and exits.
+- Control characters written to the cell buffer are shown as U+FFFD, so that
+  file content or command output cannot send escape sequences.
+- The Windows console is read with `ReadConsoleInputW`, called directly from
+  `kernel32.dll`, and its size is checked every 200 ms.
+
+### 2026-11-30: terminal test program
+
+- `cmd/termdemo` shows input events, colors and wide characters. It is a
+  development tool, not part of the releases.
+- Reason: chosen by the human over an option of `apcode` and over automated
+  tests only.
+
 ## Conventions
 
 - Repository content is in English. Conversations follow the human's
@@ -141,6 +183,9 @@ and a reason. Do not contradict a recorded decision without asking the human.
 
 ## Open questions
 
+- The terminal layer has been run only on Linux (pseudo-terminal). Windows
+  and macOS have been checked by cross-compilation and still need a run of
+  `cmd/termdemo` on real machines.
 - Which agent backends to support first: HTTP providers (which ones), and
   which command-line agents for the external process backend.
 - Whether to include an integrated terminal panel.

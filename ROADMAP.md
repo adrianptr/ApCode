@@ -21,16 +21,16 @@ is released when every phase is complete.
 
 ## Phase 1: terminal core
 
-- [ ] Raw mode and restore on exit, panic and signals.
-- [ ] Alternate screen, cursor control and synchronized output.
-- [ ] Virtual terminal processing and UTF-8 code page on the Windows console.
-- [ ] Input decoder: keys, modifiers, escape sequences, bracketed paste.
-- [ ] Mouse input: click, drag, wheel.
-- [ ] Resize detection on every platform.
-- [ ] Cell buffer with double buffering and minimal diff rendering.
-- [ ] Color support detection: 16 colors, 256 colors, true color.
-- [ ] Unicode width handling (wide characters, combining marks).
-- [ ] Unit tests for the decoder and the renderer.
+- [x] Raw mode and restore on exit, panic and signals.
+- [x] Alternate screen, cursor control and synchronized output.
+- [x] Virtual terminal processing and UTF-8 code page on the Windows console.
+- [x] Input decoder: keys, modifiers, escape sequences, bracketed paste.
+- [x] Mouse input: click, drag, wheel.
+- [x] Resize detection on every platform.
+- [x] Cell buffer with double buffering and minimal diff rendering.
+- [x] Color support detection: 16 colors, 256 colors, true color.
+- [x] Unicode width handling (wide characters, combining marks).
+- [x] Unit tests for the decoder and the renderer.
 
 ## Phase 2: user interface framework
 
