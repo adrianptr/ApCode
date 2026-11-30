@@ -1,0 +1,99 @@
+# Memory
+
+Decisions, conventions and open questions for ApCode. Every entry has a date
+and a reason. Do not contradict a recorded decision without asking the human.
+
+## Decisions
+
+### 2026-11-30: language and toolchain
+
+- ApCode is written in Go (minimum version in `go.mod`).
+- Reason: a single static binary per platform, native cross-compilation for
+  Windows, Linux and macOS, and a rich standard library that keeps
+  dependencies close to zero.
+
+### 2026-11-30: dependencies
+
+- The standard library is used whenever possible.
+- Allowed third-party modules, to be added only when actually needed:
+  - `golang.org/x/sys`: console and terminal system calls on every platform.
+  - `golang.org/x/term`: raw mode and terminal size.
+- Both are maintained by the Go project. Any other module needs explicit
+  consent from the human.
+
+### 2026-11-30: own user interface framework
+
+- ApCode uses its own text user interface framework, in `internal/`. No
+  third-party user interface library is used.
+- It runs inside any terminal emulator and in native consoles (Linux virtual
+  console, Windows console with virtual terminal processing).
+- Look: classic text-mode style with solid colors, box-drawing frames, simple
+  drop shadows, a menu bar and dialog windows. No glow, gradients, emoji or
+  emoticons. No uppercase text. Few decorations and badges.
+- The default palette uses the 16 standard colors, so it works everywhere.
+
+### 2026-11-30: screen layout
+
+- Top: project bar, one entry per open project (multi-project).
+- Left: sidebar with the folder tree of the active project.
+- Center: code editor with multiple tabs.
+- Bottom: agent panels, side by side, from one to many.
+- Last row: status bar with the main navigation shortcuts.
+- Every section except the editor and the status bar can be closed or
+  reopened.
+- A settings screen configures general options, the editor, appearance,
+  keybindings and agents.
+
+### 2026-11-30: agents
+
+- Agents can ask the human questions through polls: single choice, multiple
+  choice, and free answer. Polls are shown as modal dialogs inside the agent
+  panel that asked them.
+- Agent capabilities are controlled per agent profile: file read, file write,
+  command execution, network access, and the approval policy for each.
+
+### 2026-11-30: configuration format
+
+- Configuration files use JSON, read with `encoding/json` from the standard
+  library.
+- Global configuration lives in `os.UserConfigDir()/apcode/`.
+- Project configuration lives in `.apcode/` at the project root.
+- Secrets such as API keys are never stored in configuration files: profiles
+  reference environment variable names instead.
+
+### 2026-11-30: repository layout
+
+- `cmd/apcode/`: the program entry point.
+- `internal/`: all packages, not importable by other modules.
+- Module path: `github.com/aptecstudio/apcode` (lowercase).
+
+### 2026-11-30: git, versioning and releases
+
+- Work only on `main`.
+- At the end of every roadmap phase the human chooses between commit only,
+  and commit and push.
+- The version stays below `1.0.0` until the roadmap is complete. Version
+  `1.0.0` is the first public release.
+- The version is injected at build time with
+  `-ldflags "-X github.com/aptecstudio/apcode/internal/version.Version=..."`.
+- Releases are built by GitHub Actions on `v*` tags and uploaded to GitHub
+  Releases as archives for `linux`, `darwin` and `windows`, on `amd64` and
+  `arm64`, with a `checksums.txt` file. Only official GitHub actions are used.
+
+### 2026-11-30: license
+
+- GNU General Public License v3.0, copyright Adriano Calogero Patrizio.
+
+## Conventions
+
+- Repository content is in English. Conversations follow the human's
+  language.
+- Go code follows `gofmt`, `go vet` and Effective Go.
+- Commit messages: imperative mood, summary of at most 72 characters.
+- Roadmap progress is tracked only in `ROADMAP.md`.
+
+## Open questions
+
+- Which agent backends to support first: HTTP providers (which ones), and
+  which command-line agents for the external process backend.
+- Whether to include an integrated terminal panel.

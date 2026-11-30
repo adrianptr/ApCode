@@ -1,0 +1,106 @@
+# Roadmap
+
+ApCode is a multi-agent IDE with a text user interface. It runs inside any
+terminal emulator or native console on Windows, Linux and macOS.
+
+Legend: `[x]` done, `[ ]` pending. Each phase ends with a commit, and the
+human is asked whether to commit only, or to commit and push. Version `1.0.0`
+is released when every phase is complete.
+
+## Phase 0: project bootstrap
+
+- [x] Create `AGENTS.md`, `ROADMAP.md`, `MEMORY.md` and `README.md`.
+- [x] Add the GPL-3.0 license.
+- [x] Initialize the Go module with no third-party dependencies.
+- [x] Add the entry point `cmd/apcode` with `--version` and `--help`.
+- [x] Add `.gitignore`, `.gitattributes` and `.editorconfig`.
+- [x] Add the CI workflow (format, vet, test, build on three systems).
+- [x] Add the release workflow (cross-compiled archives on GitHub Releases).
+
+## Phase 1: terminal core
+
+- [ ] Raw mode and restore on exit, panic and signals.
+- [ ] Alternate screen, cursor control and synchronized output.
+- [ ] Virtual terminal processing and UTF-8 code page on the Windows console.
+- [ ] Input decoder: keys, modifiers, escape sequences, bracketed paste.
+- [ ] Mouse input: click, drag, wheel.
+- [ ] Resize detection on every platform.
+- [ ] Cell buffer with double buffering and minimal diff rendering.
+- [ ] Color support detection: 16 colors, 256 colors, true color.
+- [ ] Unicode width handling (wide characters, combining marks).
+- [ ] Unit tests for the decoder and the renderer.
+
+## Phase 2: user interface framework
+
+- [ ] Widget model: draw, layout, focus, event routing.
+- [ ] Layout containers: horizontal and vertical splits, resizable panes.
+- [ ] Frames with box-drawing borders, titles and simple drop shadows.
+- [ ] Menu bar with keyboard accelerators and drop-down menus.
+- [ ] Modal dialog windows.
+- [ ] Basic widgets: label, button, check box, radio group, text field,
+      list, scroll bar, tab strip.
+- [ ] Poll widget: single choice, multiple choice and free answer.
+- [ ] Status bar with context-sensitive shortcut hints.
+- [ ] Theme model with the default classic palette.
+- [ ] Keybinding registry shared by menus, status bar and help.
+
+## Phase 3: workspace
+
+- [ ] Main screen layout: project bar, file tree, editor area, agent area,
+      status bar.
+- [ ] Project bar: open, switch and close multiple projects.
+- [ ] File tree sidebar: lazy loading, expand and collapse, icons as plain
+      characters only.
+- [ ] File operations: new, rename, delete, move, with confirmation.
+- [ ] External change detection.
+- [ ] Show, hide and resize every section of the screen.
+- [ ] Session restore per project.
+
+## Phase 4: code editor
+
+- [ ] Text buffer based on a piece table.
+- [ ] Multiple tabs per project.
+- [ ] Cursor movement, selection, clipboard (internal and OSC 52).
+- [ ] Undo and redo.
+- [ ] Find and replace, go to line.
+- [ ] Line numbers, current line, soft wrap toggle.
+- [ ] Syntax highlighting with small built-in tokenizers.
+- [ ] Line endings, encodings and tab settings detection.
+- [ ] Large file handling.
+
+## Phase 5: settings
+
+- [ ] Configuration model in JSON: global and per project.
+- [ ] Settings screen with sections: general, editor, appearance,
+      keybindings, agents.
+- [ ] Agent profiles: name, backend, model, endpoint, credentials source,
+      system prompt, permissions, approval policy, limits.
+- [ ] Validation and clear error messages.
+- [ ] Secrets read from environment variables, never written in plain text.
+
+## Phase 6: agent runtime
+
+- [ ] Agent interface and lifecycle: start, stop, cancel, restart.
+- [ ] HTTP backends with streaming (standard library only).
+- [ ] External process backend for command-line agents.
+- [ ] Tool set: read file, list directory, search, propose edit, write file,
+      run command, open file in the editor, ask a poll.
+- [ ] Permission checks and approval prompts for writes and commands.
+- [ ] Diff preview before applying edits.
+- [ ] Agent panels side by side, from one to many, each closable.
+- [ ] Polls from agents rendered as interactive dialogs.
+- [ ] Conversation history per agent and per project.
+
+## Phase 7: multi-agent coordination
+
+- [ ] Shared project context for all agents.
+- [ ] File conflict detection between agents and the human.
+- [ ] Task handoff between agents.
+- [ ] Activity log per project.
+
+## Phase 8: hardening and release
+
+- [ ] Test coverage on core packages.
+- [ ] Performance profiling on large projects.
+- [ ] Help screen and user documentation.
+- [ ] Release `1.0.0` on GitHub Releases.

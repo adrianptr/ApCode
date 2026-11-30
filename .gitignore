@@ -1,0 +1,19 @@
+# Build output.
+/apcode
+/apcode.exe
+/dist/
+
+# Go tooling.
+*.test
+*.out
+coverage.*
+
+# Editors and systems.
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Local project configuration.
+.apcode/
