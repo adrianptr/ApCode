@@ -34,18 +34,18 @@ is released when every phase is complete.
 
 ## Phase 2: user interface framework
 
-- [ ] Widget model: draw, layout, focus, event routing.
-- [ ] Layout containers: horizontal and vertical splits, resizable panes.
-- [ ] Frames with box-drawing borders, titles and simple drop shadows.
-- [ ] Menu bar with keyboard accelerators and drop-down menus.
-- [ ] Modal dialog windows.
-- [ ] Basic widgets: label, button, check box, radio group, text field,
+- [x] Widget model: draw, layout, focus, event routing.
+- [x] Layout containers: horizontal and vertical splits, resizable panes.
+- [x] Frames with box-drawing borders, titles and simple drop shadows.
+- [x] Menu bar with keyboard accelerators and drop-down menus.
+- [x] Modal dialog windows.
+- [x] Basic widgets: label, button, check box, radio group, text field,
       list, scroll bar, tab strip.
-- [ ] Poll widget: single choice, multiple choice and free answer.
-- [ ] Status bar with context-sensitive shortcut hints.
-- [ ] Theme model based on color roles.
-- [ ] Built-in `blue` and `black` themes, switchable at runtime.
-- [ ] Keybinding registry shared by menus, status bar and help.
+- [x] Poll widget: single choice, multiple choice and free answer.
+- [x] Status bar with context-sensitive shortcut hints.
+- [x] Theme model based on color roles.
+- [x] Built-in `blue` and `black` themes, switchable at runtime.
+- [x] Keybinding registry shared by menus, status bar and help.
 
 ## Phase 3: workspace
 

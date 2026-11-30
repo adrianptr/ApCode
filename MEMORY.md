@@ -29,7 +29,7 @@ and a reason. Do not contradict a recorded decision without asking the human.
   console, Windows console with virtual terminal processing).
 - Look: classic text-mode style with solid colors, box-drawing frames, simple
   drop shadows, a menu bar and dialog windows. No glow, gradients, emoji or
-  emoticons. No uppercase text. Few decorations and badges.
+  emoticons. No all caps text. Few decorations and badges.
 - The default palette uses the 16 standard colors, so it works everywhere.
 
 ### 2026-11-30: themes
@@ -182,6 +182,53 @@ and a reason. Do not contradict a recorded decision without asking the human.
   development tool, not part of the releases.
 - Reason: chosen by the human over an option of `apcode` and over automated
   tests only.
+
+### 2026-11-30: user interface framework design
+
+- Packages: `internal/ui` (widgets, layout, menus, dialogs, poll, event
+  loop), `internal/theme` (color roles) and `internal/keymap` (shortcuts).
+- Widgets draw on a canvas and register their area while drawing. Focus order
+  is drawing order, and mouse events go to the topmost area. There is no
+  separate widget tree to keep in sync.
+- A key goes to the focused widget, then to the containers around it, then
+  moves the focus (`tab`, `shift+tab`, `up`, `down`), and finally is looked up
+  as a shortcut. While a dialog or a menu is open, only shortcuts marked as
+  global work.
+- Panels and menus use double lines, as in the mockups.
+- A poll always offers a free answer and a skip button.
+- Controls follow the style of the text mode configuration tools of Linux:
+  dialogs and polls use single lines, with a line above the buttons; buttons
+  are `<  ok  >` with a highlighted letter that presses them; text fields and
+  lists in dialogs are inside single line boxes. The free answer of a poll
+  stays on one line. Reason: decision of the human; the mockups still show
+  the earlier style.
+- A selected radio button is shown as `(*)` and a checked box as `[x]`.
+  Reason: decision of the human; the mockups still show the earlier mark.
+- With 16 colors there is no dark blue, so the current line of the `blue`
+  theme is black there.
+- The interface text is in English.
+
+### 2026-11-30: shortcuts that terminals can send
+
+- `f9` opens the settings (the mockup showed `ctrl+,`).
+- Tabs change with `alt+right` and `alt+left`, or `ctrl+pgdn` and `ctrl+pgup`
+  (the mockup showed `ctrl+tab`).
+- Reason: most terminals cannot send the original combinations.
+
+### 2026-11-30: widget test program
+
+- `cmd/uidemo` shows the widgets until the main screen exists. It is a
+  development tool, not part of the releases.
+- Reason: chosen by the human over showing them in `apcode`.
+
+### 2026-11-30: capitalization of the interface
+
+- Never all caps. Buttons, menus, menu items, window and panel titles, field
+  and option labels use Title Case. Messages, questions and poll options use
+  sentence case. Key names and status bar hints, including the shortcut list,
+  are lowercase. Acronyms such as HTTP keep their usual spelling.
+- Reason: decision of the human, replacing the earlier lowercase interface.
+  The mockups still show lowercase labels.
 
 ## Conventions
 

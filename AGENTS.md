@@ -85,8 +85,9 @@ that describes the interface:
 - Classic text-mode look: solid colors, box-drawing frames, simple drop
   shadows, a menu bar, and dialog windows.
 - No glow effects, no gradients, no emoji, and no emoticons.
-- No uppercase text: labels, titles, menus and messages use lowercase or
-  sentence case, never all caps.
+- No uppercase text: never write in all caps. Names and commands (buttons,
+  menus, titles, field labels) use Title Case, messages use sentence case,
+  and key names and status bar hints are lowercase.
 - Keep decorations and badges on text and numbers to a minimum.
 - The status bar always shows the main navigation shortcuts for the current
   context.

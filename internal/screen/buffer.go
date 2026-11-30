@@ -155,3 +155,19 @@ func (b *Buffer) split(row []Cell, x int) {
 	row[x-1].Text = " "
 	row[x].Text = " "
 }
+
+// Restyle changes the style of a cell and keeps its text. Both halves of a
+// wide character are changed together.
+func (b *Buffer) Restyle(x, y int, style Style) {
+	if !b.contains(x, y) {
+		return
+	}
+	row := b.cells[y*b.width : (y+1)*b.width]
+	if row[x].Text == "" && x > 0 {
+		x--
+	}
+	row[x].Style = style
+	if x+1 < len(row) && row[x+1].Text == "" {
+		row[x+1].Style = style
+	}
+}

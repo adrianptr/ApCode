@@ -15,7 +15,7 @@ you, inside a text user interface. It runs in any terminal emulator and in
 native consoles on Windows, Linux and macOS, as a single binary with almost no
 dependencies.
 
-The project is in early development: the interface is not implemented yet.
+The project is in early development: the main screen is not implemented yet.
 See [ROADMAP.md](ROADMAP.md) for the plan.
 
 ## Screenshots
@@ -105,6 +105,13 @@ development tool, and quit it with `ctrl+q`:
 go run ./cmd/termdemo
 ```
 
+To try the widgets of the interface (menus, dialogs, polls, themes and
+resizable panes), run the other development tool:
+
+```sh
+go run ./cmd/uidemo
+```
+
 You can also run ApCode without building a binary:
 
 ```sh
@@ -153,12 +160,16 @@ go build -ldflags "-X github.com/aptecstudio/apcode/internal/version.Version=0.1
 | --- | --- |
 | `cmd/apcode` | Program entry point |
 | `cmd/termdemo` | Development tool to test the terminal layer |
+| `cmd/uidemo` | Development tool to try the widgets |
 | `cmd/devtool` | Development tool for checks and release archives |
 | `internal` | All the packages of ApCode, not importable by other modules |
 | `internal/term` | Raw mode, screen setup, events and restore |
 | `internal/input` | Input events and escape sequence decoder |
 | `internal/screen` | Colors, cell buffer and renderer |
 | `internal/width` | Cell width of Unicode characters |
+| `internal/ui` | Widgets, layout, menus, dialogs and polls |
+| `internal/theme` | The built-in themes, by color role |
+| `internal/keymap` | Registry of the keyboard shortcuts |
 | `docs/logo` | The icon in every size and format |
 | `docs/screenshots` | Images used in this file |
 
