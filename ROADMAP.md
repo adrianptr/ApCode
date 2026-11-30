@@ -52,8 +52,8 @@ is released when every phase is complete.
 - [ ] Main screen layout: project bar, file tree, editor area, git panel,
       agent area, status bar.
 - [ ] Project bar: open, switch and close multiple projects.
-- [ ] File tree sidebar: lazy loading, expand and collapse, icons as plain
-      characters only.
+- [ ] File tree sidebar: lazy loading, expand and collapse.
+- [ ] Tree drawing: box-drawing guides, folder markers, git status per entry.
 - [ ] File operations: new, rename, delete, move, with confirmation.
 - [ ] External change detection.
 - [ ] Show, hide and resize every section of the screen.

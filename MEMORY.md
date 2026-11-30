@@ -48,7 +48,11 @@ and a reason. Do not contradict a recorded decision without asking the human.
 ### 2026-11-30: screen layout
 
 - Top: project bar, one entry per open project (multi-project).
-- Left: sidebar with the folder tree of the active project.
+- Left: sidebar with the folder tree of the active project. The tree is
+  drawn with box-drawing guides (`├──`, `│`, `└──`) in a dim color, folders
+  have a `▸` or `▾` marker, a trailing `/` and a bright color, files use the
+  normal text color, and a single git status letter (`M`, `?`) is aligned on
+  the right. No icons, no emoji.
 - Center: code editor with multiple tabs.
 - Right: git panel (branch, upstream, staged and unstaged changes, untracked
   files, commit, push, pull, branches, history).
@@ -92,6 +96,8 @@ and a reason. Do not contradict a recorded decision without asking the human.
   `docs/logo/png/icon-256.png` at width 96.
 - Screenshots live in `docs/screenshots`. Until the interface exists they
   are design mockups, and `README.md` says so.
+- Screenshots and mockups never show the names of the maintainer's private
+  projects. Use generic example names such as `website` or `notes-api`.
 
 ### 2026-11-30: configuration format
 
