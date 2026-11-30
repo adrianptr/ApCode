@@ -382,9 +382,25 @@ earlier entries, these replace them.
 - The language follows the system, and can be forced in the settings or with
   `--lang`.
 - Italian uses sentence case.
-- Keyboard shortcuts are the same in every language.
+- Shortcuts with `ctrl`, function keys and other special keys are the same in
+  every language. The letters that open menus (`alt` and a letter) and that
+  choose menu items and dialog buttons are set by each language, from the
+  translated words. This replaces the earlier choice of the same letters
+  everywhere.
 - Messages written by git are not translated by ApCode.
 - Reason: decisions of the human.
+
+### 2026-11-30: moving with the keyboard
+
+- `tab` and `shift+tab` move between elements, in the git panel and in every
+  other context where it is possible. Arrows move inside a list.
+- In the git panel, `enter` on a file opens its menu, and the `Operations`
+  button is reached with `tab`. No `o` or `.` keys are added. This replaces
+  the proposal of those two keys.
+- Reason: decision of the human.
+- In the code editor `tab` keeps indenting, and `f6` leaves it.
+- The direct keys of the git panel (`s`, `u`, `a`, `d`, `x`, `b` and `space`)
+  are removed: its actions are in the menus.
 
 ## Conventions
 
@@ -396,15 +412,9 @@ earlier entries, these replace them.
 
 ## Open questions
 
-- Keys to open the operations menu and the file menu of the git panel without
-  the mouse. Proposed: the plain characters `o` and `.`, only while the panel
-  has the focus.
-- Since shortcuts do not change with the language, how a translated menu or
-  button shows its letter when the word does not contain it.
 - The terminal layer has been run only on Linux (pseudo-terminal). Windows
   and macOS have been checked by cross-compilation and still need a run of
   `cmd/termdemo` on real machines.
-- Whether the ApCode trash needs a restore command and automatic cleanup.
 - Which agent backends to support first: HTTP providers (which ones), and
   which command-line agents for the external process backend.
 - Whether to include an integrated terminal panel.
