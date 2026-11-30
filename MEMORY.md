@@ -32,6 +32,19 @@ and a reason. Do not contradict a recorded decision without asking the human.
   emoticons. No uppercase text. Few decorations and badges.
 - The default palette uses the 16 standard colors, so it works everywhere.
 
+### 2026-11-30: themes
+
+- Two built-in themes: `blue` (default, blue background) and `black` (black
+  background). The user switches between them from the settings and with a
+  keyboard shortcut (`ctrl+t` in the mockup), without restarting.
+- Both themes share the same roles: menus and dialogs on light gray, status
+  bar on cyan, selection on cyan, syntax colors from the 16 standard colors.
+  Only the background roles change: screen background, frame title
+  background, input field background, and current line (dark blue in `blue`,
+  dark gray in `black`).
+- Every color in the code is referenced by role through the theme, never
+  hard-coded in widgets.
+
 ### 2026-11-30: screen layout
 
 - Top: project bar, one entry per open project (multi-project).

@@ -41,7 +41,8 @@ is released when every phase is complete.
       list, scroll bar, tab strip.
 - [ ] Poll widget: single choice, multiple choice and free answer.
 - [ ] Status bar with context-sensitive shortcut hints.
-- [ ] Theme model with the default classic palette.
+- [ ] Theme model based on color roles.
+- [ ] Built-in `blue` and `black` themes, switchable at runtime.
 - [ ] Keybinding registry shared by menus, status bar and help.
 
 ## Phase 3: workspace
