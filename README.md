@@ -1,38 +1,173 @@
-# ApCode
+<p align="center">
+  <img src="docs/logo/png/icon-256.png" alt="ApCode" width="96">
+</p>
 
-ApCode is a multi-agent IDE with a text user interface. It runs inside any
-terminal emulator or native console on Windows, Linux and macOS.
+<h1 align="center">ApCode</h1>
 
-The project is in early development. See `ROADMAP.md` for the plan.
+<p align="center">
+  A multi-agent IDE with a text user interface, for any terminal.
+</p>
 
-## Features (planned)
+---
 
-- Multiple projects open at the same time, in a project bar.
-- Folder tree sidebar.
-- Code editor with multiple tabs.
-- One or more AI agents working side by side, each in its own panel.
-- Agents can ask questions through interactive polls.
-- A settings screen to configure the editor and every agent.
-- Every section of the screen can be hidden.
-- A single binary with almost no dependencies.
+ApCode is a code editor where one or more AI agents work side by side with
+you, inside a text user interface. It runs in any terminal emulator and in
+native consoles on Windows, Linux and macOS, as a single binary with almost no
+dependencies.
 
-## Build
+The project is in early development: the interface is not implemented yet.
+See [ROADMAP.md](ROADMAP.md) for the plan.
 
-Requires Go (see `go.mod` for the minimum version).
+## Screenshots
+
+These are design mockups of the planned interface, not captures of the
+running program.
+
+The main screen: the project bar at the top, the folder tree on the left, the
+code editor with tabs in the center, and three agents side by side at the
+bottom. One agent is asking a question through a poll, another is waiting for
+approval of an edit. The status bar lists the main shortcuts.
+
+![Main screen, blue theme](docs/screenshots/main-blue.png)
+
+The same screen with the black theme. Themes are switched at runtime.
+
+![Main screen, black theme](docs/screenshots/main-black.png)
+
+The settings, on the agents section: each agent profile has its backend,
+model, endpoint, credentials from an environment variable, system prompt,
+permissions, approval policy, limits, context and panel options.
+
+![Settings](docs/screenshots/settings.png)
+
+## Features
+
+Planned (see [ROADMAP.md](ROADMAP.md)):
+
+- Several projects open at the same time, in the project bar
+- Folder tree sidebar with file operations
+- Code editor with tabs, undo and redo, search and replace, syntax
+  highlighting
+- One or more AI agents in panels side by side, each with its own profile and
+  permissions
+- Agents that ask questions through interactive polls, and propose edits
+  that you review as a diff before they are applied
+- A settings screen for the editor, the appearance, the keybindings and the
+  agents
+- Blue and black themes, switchable at runtime
+- Every section of the screen can be hidden
+- Keyboard and mouse support
+
+## Requirements
+
+- [Go](https://go.dev/dl/) 1.24 or later
+- Git
+- Windows, Linux or macOS, with any terminal emulator or the native console
+
+## Dependencies
+
+ApCode uses as few dependencies as possible: it is built on the Go standard
+library, and its text user interface framework is part of the project.
+
+At the moment the project has no third-party dependencies. The only modules
+allowed, to be added when the terminal layer needs them, are maintained by
+the Go project:
+
+| Module | Purpose |
+| --- | --- |
+| `golang.org/x/sys` | Console and terminal system calls on every platform |
+| `golang.org/x/term` | Raw mode and terminal size |
+
+## Build and run
 
 ```sh
+git clone https://github.com/aptecstudio/ApCode.git
+cd ApCode
 go build -o apcode ./cmd/apcode
 ./apcode --version
 ```
 
+On Windows the binary is `apcode.exe`:
+
+```sh
+go build -o apcode.exe ./cmd/apcode
+.\apcode.exe --version
+```
+
+You can also run it without building a binary:
+
+```sh
+go run ./cmd/apcode --version
+```
+
+Other commands, all run from the repository root:
+
+| Command | What it does |
+| --- | --- |
+| `go test ./...` | Runs all the tests |
+| `go vet ./...` | Reports suspicious code |
+| `gofmt -l .` | Lists the files that are not formatted (the output must be empty) |
+| `gofmt -w .` | Formats all the files |
+| `go build ./cmd/apcode` | Builds the binary for the current system |
+
+The same checks run on every push in the CI workflow, on Windows, Linux and
+macOS.
+
+### Cross-compiling
+
+Go builds for other systems from any system. For example, from Linux or
+macOS:
+
+```sh
+GOOS=windows GOARCH=amd64 go build -o apcode.exe ./cmd/apcode
+GOOS=darwin GOARCH=arm64 go build -o apcode ./cmd/apcode
+GOOS=linux GOARCH=arm64 go build -o apcode ./cmd/apcode
+```
+
+### Version
+
+The version is set at build time. Without it, the program reports
+`0.0.0-dev`:
+
+```sh
+go build -ldflags "-X github.com/aptecstudio/apcode/internal/version.Version=0.1.0" -o apcode ./cmd/apcode
+```
+
+## Project layout
+
+| Path | Content |
+| --- | --- |
+| `cmd/apcode` | Program entry point |
+| `internal` | All the packages of ApCode, not importable by other modules |
+| `docs/logo` | The icon in every size and format |
+| `docs/screenshots` | Images used in this file |
+| `.github/workflows` | CI and release workflows |
+
 ## Releases
 
-Prebuilt binaries for Windows, Linux and macOS are published on
-[GitHub Releases](https://github.com/aptecstudio/ApCode/releases).
+Prebuilt binaries for Windows, Linux and macOS, on `amd64` and `arm64`, are
+published on [GitHub Releases](https://github.com/aptecstudio/ApCode/releases)
+with a `checksums.txt` file. They are built by the release workflow when a
+`v*` tag is pushed. Version `1.0.0` will be the first release, when the
+roadmap is complete.
+
+## Contributing
+
+Before changing the code, read the project documents below. In short: work on
+`main`, keep everything in the repository in English, follow `gofmt` and
+`go vet`, keep dependencies to the ones listed above, and record every
+decision in [MEMORY.md](MEMORY.md).
+
+## Development documentation
+
+- [AGENTS.md](AGENTS.md): rules for AI agents
+- [ROADMAP.md](ROADMAP.md): phases and progress
+- [MEMORY.md](MEMORY.md): choices and conventions
+- [docs/logo](docs/logo/README.md): the icon
 
 ## License
 
 Copyright (C) 2026 Adriano Calogero Patrizio.
 
-ApCode is free software, released under the GNU General Public License v3.0.
-See `LICENSE` for details.
+ApCode is free software, released under the
+[GNU General Public License v3.0](LICENSE).

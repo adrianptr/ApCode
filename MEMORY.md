@@ -65,6 +65,22 @@ and a reason. Do not contradict a recorded decision without asking the human.
 - Agent capabilities are controlled per agent profile: file read, file write,
   command execution, network access, and the approval policy for each.
 
+### 2026-11-30: logo
+
+- Pixel-art icon: "Ap" in a slanted pixel script, pale yellow, above "Code"
+  in a plain pixel font, white, on a beveled teal tile. The 16 x 16 version
+  shows only "Ap".
+- Drawn at 16 x 16 and 32 x 32; larger sizes are exact integer enlargements.
+  Files and colors are in `docs/logo`.
+- Accepted as a first version: it may be refined later.
+
+### 2026-11-30: documentation images
+
+- `README.md` shows the logo at the top, centered, from
+  `docs/logo/png/icon-256.png` at width 96.
+- Screenshots live in `docs/screenshots`. Until the interface exists they
+  are design mockups, and `README.md` says so.
+
 ### 2026-11-30: configuration format
 
 - Configuration files use JSON, read with `encoding/json` from the standard

@@ -16,6 +16,8 @@ is released when every phase is complete.
 - [x] Add `.gitignore`, `.gitattributes` and `.editorconfig`.
 - [x] Add the CI workflow (format, vet, test, build on three systems).
 - [x] Add the release workflow (cross-compiled archives on GitHub Releases).
+- [x] Add the first version of the icon in `docs/logo`.
+- [x] Add the interface mockups to `README.md` as screenshots.
 
 ## Phase 1: terminal core
 
