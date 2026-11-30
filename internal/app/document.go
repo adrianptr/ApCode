@@ -39,6 +39,7 @@ type document struct {
 	conflict bool // Whether the file changed while the text was modified.
 	changed  time.Time
 	autoFail bool // Whether the last automatic save failed.
+	draft    draftState
 }
 
 func openDocument(a *App, rel, path string) *document {
@@ -67,6 +68,11 @@ func (d *document) load() {
 		return
 	}
 
+	d.newEditor(text)
+}
+
+// newEditor gives the document an editor of text.
+func (d *document) newEditor(text string) {
 	first, _, _ := strings.Cut(text, "\n")
 	e := editor.New(text, syntax.ForFile(d.path, first))
 	e.Wrap = d.app.config.SoftWrap
@@ -152,6 +158,8 @@ func (d *document) write() error {
 	d.edit.MarkSaved()
 	d.deleted, d.conflict, d.autoFail = false, false, false
 	d.note()
+	d.draft.held = false
+	d.dropDraft()
 	return nil
 }
 

@@ -308,6 +308,18 @@ and a reason. Do not contradict a recorded decision without asking the human.
 - Reason: decisions of the human.
 - Settings of the user are in `os.UserConfigDir()/apcode/config.json`.
 
+### 2026-11-30: drafts
+
+- Unsaved changes are copied to `os.UserConfigDir()/apcode/drafts/`, readable
+  only by the user, every two seconds and when the terminal loses the focus or
+  ApCode ends. Texts above 4 MiB are copied at most every 30 seconds.
+- Opening a project offers the drafts of its files, to recover or discard.
+  Escape recovers. A recovery can be undone, and saving asks first if the file
+  changed since the draft was made.
+- A draft is removed when the file is saved, undone to the saved text, or its
+  changes are discarded.
+- Reason: chosen by the human, so that closing the terminal loses nothing.
+
 ## Conventions
 
 - Repository content is in English. Conversations follow the human's
@@ -321,9 +333,6 @@ and a reason. Do not contradict a recorded decision without asking the human.
 - The terminal layer has been run only on Linux (pseudo-terminal). Windows
   and macOS have been checked by cross-compilation and still need a run of
   `cmd/termdemo` on real machines.
-- When ApCode is terminated by a signal, or the terminal is closed, there is
-  no way to ask: without Auto Save the unsaved changes are lost. Keeping
-  drafts for this case would solve it.
 - Whether the ApCode trash needs a restore command and automatic cleanup.
 - Which agent backends to support first: HTTP providers (which ones), and
   which command-line agents for the external process backend.

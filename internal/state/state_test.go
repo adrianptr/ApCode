@@ -82,3 +82,32 @@ func TestConfig(t *testing.T) {
 		t.Errorf("config = %+v, %v", c, err)
 	}
 }
+
+func TestDrafts(t *testing.T) {
+	s := Store{Dir: t.TempDir()}
+	root := t.TempDir()
+	if list, err := s.Drafts(root); err != nil || len(list) != 0 {
+		t.Fatalf("drafts = %v, %v", list, err)
+	}
+
+	inside := Draft{Path: filepath.Join(root, "a"), Text: "a\r\n", Base: []byte{1, 2}}
+	for _, d := range []Draft{inside, {Path: filepath.Join(t.TempDir(), "b")}} {
+		if err := s.SaveDraft(d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, err := s.Drafts(root)
+	if err != nil || len(list) != 1 || !reflect.DeepEqual(list[0], inside) {
+		t.Fatalf("drafts = %+v, %v", list, err)
+	}
+
+	if err := s.RemoveDraft(inside.Path); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RemoveDraft(inside.Path); err != nil {
+		t.Error("removing a missing draft must not fail:", err)
+	}
+	if list, _ := s.Drafts(root); len(list) != 0 {
+		t.Errorf("drafts = %v", list)
+	}
+}

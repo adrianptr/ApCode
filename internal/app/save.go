@@ -67,6 +67,7 @@ func (a *App) conflictDialog(d *document, done func()) {
 		&ui.Button{Label: "Overwrite", OnPress: func() { a.write(d, done) }},
 		&ui.Button{Label: "Reload", OnPress: func() {
 			d.load()
+			d.dropDraft()
 			done()
 		}},
 		&ui.Button{Label: "Cancel"})
@@ -146,7 +147,12 @@ func (a *App) confirmClose(docs []*document, proceed func()) {
 	}
 	d := a.ui.Message("Unsaved Changes", text,
 		&ui.Button{Label: save, OnPress: answer(func() { a.saveAll(docs, proceed) })},
-		&ui.Button{Label: "Discard", OnPress: answer(proceed)},
+		&ui.Button{Label: "Discard", OnPress: answer(func() {
+			for _, d := range docs {
+				d.discard()
+			}
+			proceed()
+		})},
 		&ui.Button{Label: "Cancel", OnPress: answer(nil)})
 	d.OnCancel = answer(nil)
 	a.asking = true

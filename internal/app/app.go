@@ -43,6 +43,8 @@ type App struct {
 	clipboard clipboard
 	asking    bool // Whether the question about unsaved changes is open.
 
+	draftFailed bool // Whether writing a draft has failed.
+
 	gitBusy bool
 	pending sync.WaitGroup // The background work to finish before exiting.
 	// inline makes background work run at once, for the tests.
@@ -55,7 +57,10 @@ func New(store state.Store, paths []string) (*App, error) {
 	a.bar = &projectBar{app: a}
 	a.ui = ui.New(&workspace{app: a})
 	a.ui.OnFocus = a.refresh
-	a.ui.OnBlur = func() { a.autoSave(0) }
+	a.ui.OnBlur = func() {
+		a.autoSave(0)
+		a.syncDrafts(true)
+	}
 	a.clipboard.ui = a.ui
 	config, configErr := store.Config()
 	a.config = config
@@ -115,6 +120,8 @@ func (a *App) Run() error {
 	// When the program is asked to terminate there is no time to ask, but
 	// automatic saving still applies.
 	a.autoSave(0)
+	// What is still unsaved is offered again next time.
+	a.syncDrafts(true)
 	return errors.Join(err, a.saveSessions())
 }
 
@@ -161,6 +168,7 @@ func (a *App) open(path string) error {
 	p.restore(session)
 	a.projects = append(a.projects, p)
 	a.activate(len(a.projects) - 1)
+	a.offerDrafts(p)
 	return err
 }
 
@@ -246,6 +254,7 @@ func (a *App) saveSessions() error {
 func (a *App) tick() {
 	a.refresh()
 	a.autoSave(autoSaveDelay)
+	a.syncDrafts(false)
 }
 
 // updateTabs marks the modified files in the tabs.

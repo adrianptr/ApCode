@@ -16,7 +16,8 @@ native consoles on Windows, Linux and macOS, as a single binary with almost no
 dependencies.
 
 The project is in early development: the workspace and the code editor work,
-while the git panel and the agents are not implemented yet.
+while the git panel and the agents are not implemented yet. Unsaved changes are
+kept as drafts and offered again after a sudden end of the program.
 See [ROADMAP.md](ROADMAP.md) for the plan.
 
 ## Screenshots

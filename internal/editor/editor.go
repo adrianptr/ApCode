@@ -101,6 +101,12 @@ func (e *Editor) Modified() bool {
 	return e.revision != e.saved
 }
 
+// Revision identifies the current content: it changes with every change of
+// the text.
+func (e *Editor) Revision() int {
+	return e.revision
+}
+
 // MarkSaved records that the current text is on the disk.
 func (e *Editor) MarkSaved() {
 	e.saved = e.revision

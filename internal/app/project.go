@@ -96,6 +96,10 @@ func (p *project) closeTab(i int) {
 		return
 	}
 	active := p.tabs.Active
+	// A closed file keeps no draft, unless it still waits for an answer.
+	if d := p.docs[i]; !d.draft.held && !d.modified() {
+		d.dropDraft()
+	}
 	p.docs = slices.Delete(p.docs, i, i+1)
 	if i < active || active >= len(p.docs) {
 		active--

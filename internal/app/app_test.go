@@ -431,6 +431,123 @@ func TestAutoSave(t *testing.T) {
 	}
 }
 
+// crash makes drafts as the periodic work does, and forgets the application.
+func (h *harness) crash() {
+	h.a.syncDrafts(false)
+}
+
+func (h *harness) drafts() int {
+	h.t.Helper()
+	list, err := h.store.Drafts(h.root)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return len(list)
+}
+
+func TestDraftRecovery(t *testing.T) {
+	h := start(t)
+	h.open("README.md")
+	h.typeText("draft ")
+	h.crash()
+	if h.drafts() != 1 || h.read("README.md") != "readme\n" {
+		t.Fatalf("drafts = %d", h.drafts())
+	}
+
+	again := newHarness(t, h.store, h.root)
+	again.expect("Recover Changes", "README.md has unsaved changes")
+	again.press("enter")
+	again.expect("README.md*", "draft readme")
+	d := again.a.current().document()
+	if d.conflict || again.drafts() != 1 {
+		t.Fatalf("conflict %t, drafts %d", d.conflict, again.drafts())
+	}
+	// Undo gives the file on disk, and then no draft is needed.
+	again.press("ctrl+z")
+	again.a.syncDrafts(false)
+	if d.modified() || again.drafts() != 0 {
+		t.Fatalf("modified %t, drafts %d", d.modified(), again.drafts())
+	}
+	again.press("ctrl+y", "ctrl+s")
+	if again.read("README.md") != "draft readme\n" || again.drafts() != 0 {
+		t.Errorf("saved %q, drafts %d", again.read("README.md"), again.drafts())
+	}
+}
+
+func TestDraftOfChangedAndDeletedFiles(t *testing.T) {
+	h := start(t)
+	h.open("README.md")
+	h.typeText("one ")
+	h.open("go.mod")
+	h.typeText("two ")
+	h.crash()
+	h.change("README.md", "newer\n")
+	if err := os.Remove(filepath.Join(h.root, "go.mod")); err != nil {
+		t.Fatal(err)
+	}
+
+	again := newHarness(t, h.store, h.root)
+	// Escape recovers too, so that nothing is lost.
+	again.press("esc", "esc")
+	again.expect("go.mod* (deleted)", "README.md*")
+	for _, d := range again.a.current().docs {
+		switch d.rel {
+		case "README.md":
+			if !d.conflict || d.edit.Text() != "one readme\n" {
+				t.Errorf("README.md: conflict %t, text %q", d.conflict, d.edit.Text())
+			}
+			again.a.save(d, nil)
+			again.draw()
+			again.expect("File Changed")
+			again.press("esc")
+		case "go.mod":
+			if d.edit.Text() != "two module x\n" {
+				t.Errorf("go.mod text %q", d.edit.Text())
+			}
+			again.a.save(d, nil)
+		}
+	}
+	if again.read("README.md") != "newer\n" || again.read("go.mod") != "two module x\n" {
+		t.Error("wrong content on disk")
+	}
+}
+
+func TestDraftRemoved(t *testing.T) {
+	h := start(t)
+
+	// Discarding when closing a tab.
+	h.open("README.md")
+	h.typeText("x")
+	h.crash()
+	h.press("ctrl+w", "d")
+	if h.drafts() != 0 {
+		t.Fatal("the draft of a discarded tab stayed")
+	}
+
+	// Discarding when quitting, even if drafts are written once more.
+	h.open("README.md")
+	h.typeText("x")
+	h.crash()
+	h.press("ctrl+q", "d")
+	h.a.syncDrafts(true)
+	if h.drafts() != 0 {
+		t.Fatal("the draft of a discarded file stayed")
+	}
+
+	// Discarding the offer.
+	other := newHarness(t, h.store, h.root)
+	other.open("go.mod")
+	other.typeText("x")
+	other.crash()
+	again := newHarness(t, h.store, h.root)
+	again.expect("Recover Changes")
+	again.press("d")
+	again.reject("go.mod*")
+	if again.drafts() != 0 {
+		t.Error("the discarded draft stayed")
+	}
+}
+
 func TestFindReplaceAndGoTo(t *testing.T) {
 	h := start(t)
 	d := h.open("cmd/tool/main.go")
