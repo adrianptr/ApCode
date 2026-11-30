@@ -230,6 +230,47 @@ and a reason. Do not contradict a recorded decision without asking the human.
 - Reason: decision of the human, replacing the earlier lowercase interface.
   The mockups still show lowercase labels.
 
+### 2026-11-30: workspace
+
+- Packages: `internal/app` (main screen and projects), `internal/files`
+  (file operations), `internal/git` (git state) and `internal/state` (project
+  settings and sessions).
+- The folder tree shows hidden files, never `.git`, and does not follow links
+  to folders. Folder letters summarize their content.
+- Changes made by other programs are found by reading the disk every two
+  seconds and when the terminal gains the focus. Reason: no new dependency.
+- Git is run with `core.fsmonitor=false`, so that opening an untrusted
+  repository cannot start programs, and without optional locks.
+- No file operation replaces an existing file.
+- Shortcuts: `ctrl+o` open project, `alt+pgdn` and `alt+pgup` change project,
+  `ctrl+b`, `ctrl+g`, `f8` and `f7` show or hide the explorer, git, agents and
+  project bar, `alt+shift+arrows` resize, `ctrl+w` closes a tab. In the tree:
+  `n`, `f`, `r`, `m` and `delete`.
+
+### 2026-11-30: deleting files
+
+- The confirmation offers `Delete Permanently`, off by default. Without it the
+  entry is moved to `os.UserConfigDir()/apcode/trash/`, in a folder of its
+  own with `origin.txt` holding the original path. Enter alone cancels.
+- Reason: decision of the human.
+- The ApCode trash is never emptied automatically, and has no restore command
+  yet.
+
+### 2026-11-30: sessions
+
+- Sessions are stored in `os.UserConfigDir()/apcode/sessions/`. The project
+  settings can store them in `.apcode/` instead; the choice is written in
+  `.apcode/config.json`.
+- Reason: decision of the human.
+- Paths read from a session are ignored when they leave the project, and a
+  `.apcode` that is a link is refused, because both can come with a cloned
+  repository.
+
+### 2026-11-30: file preview before the editor
+
+- Until phase 4, files open in tabs as a read only preview, up to 2 MiB.
+- Reason: chosen by the human.
+
 ## Conventions
 
 - Repository content is in English. Conversations follow the human's
@@ -243,6 +284,7 @@ and a reason. Do not contradict a recorded decision without asking the human.
 - The terminal layer has been run only on Linux (pseudo-terminal). Windows
   and macOS have been checked by cross-compilation and still need a run of
   `cmd/termdemo` on real machines.
+- Whether the ApCode trash needs a restore command and automatic cleanup.
 - Which agent backends to support first: HTTP providers (which ones), and
   which command-line agents for the external process backend.
 - Whether to include an integrated terminal panel.

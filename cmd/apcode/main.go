@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 
+	"github.com/aptecstudio/apcode/internal/app"
+	"github.com/aptecstudio/apcode/internal/state"
 	"github.com/aptecstudio/apcode/internal/version"
 )
 
@@ -43,6 +45,25 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 
-	fmt.Fprintln(stderr, "apcode: the user interface is not implemented yet")
-	return 1
+	if err := start(fs.Args()); err != nil {
+		fmt.Fprintln(stderr, "apcode:", err)
+		return 1
+	}
+	return 0
+}
+
+// start opens the workspace with the given folders, or the current one.
+func start(paths []string) error {
+	store, err := state.Default()
+	if err != nil {
+		return err
+	}
+	if len(paths) == 0 {
+		paths = []string{"."}
+	}
+	a, err := app.New(store, paths)
+	if err != nil {
+		return err
+	}
+	return a.Run()
 }

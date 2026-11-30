@@ -41,6 +41,8 @@ type UI struct {
 	Keys   keymap.Map
 	Menu   *MenuBar   // Optional.
 	Status *StatusBar // Optional.
+	// OnFocus is called when the terminal window gains the focus.
+	OnFocus func()
 
 	base     layer
 	overlays []*layer
@@ -108,6 +110,11 @@ func (u *UI) Close(o Overlay) {
 // Focus gives the focus to a widget of the topmost layer.
 func (u *UI) Focus(h Handler) {
 	u.top().focus = h
+}
+
+// Focused returns the widget that has the focus in the topmost layer.
+func (u *UI) Focused() Handler {
+	return u.top().focus
 }
 
 // Quit makes Run return.
@@ -241,6 +248,10 @@ func (u *UI) Handle(ev input.Event) {
 	case input.Paste:
 		if h := u.top().focus; h != nil {
 			h.Handle(ev)
+		}
+	case input.Focus:
+		if ev.Gained && u.OnFocus != nil {
+			u.OnFocus()
 		}
 	case input.Quit:
 		u.Quit()

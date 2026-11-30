@@ -11,13 +11,14 @@ type attacher interface {
 }
 
 // Dialog is a modal window centered on the screen. Escape closes it, and
-// enter presses the first button when the focused widget does not use it.
+// enter presses the default button when the focused widget does not use it.
 type Dialog struct {
 	Title    string
 	Width    int // The size, made smaller on a small screen.
 	Height   int
 	Body     Widget
 	Buttons  []*Button
+	Default  int    // The index of the button pressed by enter.
 	OnCancel func() // Called when the dialog is closed with escape.
 
 	ui *UI
@@ -84,8 +85,8 @@ func (d *Dialog) HandleKey(k input.Key) bool {
 		if d.OnCancel != nil {
 			d.OnCancel()
 		}
-	case isKey(k, input.KeyEnter) && len(d.Buttons) > 0:
-		if press := d.Buttons[0].OnPress; press != nil {
+	case isKey(k, input.KeyEnter) && d.Default >= 0 && d.Default < len(d.Buttons):
+		if press := d.Buttons[d.Default].OnPress; press != nil {
 			press()
 		}
 	default:

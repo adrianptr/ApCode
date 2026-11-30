@@ -4,6 +4,7 @@ package ui
 
 import (
 	"strings"
+	"unicode"
 
 	"github.com/aptecstudio/apcode/internal/input"
 	"github.com/aptecstudio/apcode/internal/screen"
@@ -160,6 +161,13 @@ func (c Canvas) Clear(style screen.Style) {
 // Text writes s on one line and returns the number of cells it takes,
 // including the part that does not fit.
 func (c Canvas) Text(x, y int, s string, style screen.Style) int {
+	// Control characters, which file names may hold, take one cell.
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return unicode.ReplacementChar
+		}
+		return r
+	}, s)
 	total := width.String(s)
 	ax, ay := c.area.X+x, c.area.Y+y
 	if ay < c.clip.Y || ay >= c.clip.Y+c.clip.H {

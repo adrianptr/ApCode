@@ -49,15 +49,15 @@ is released when every phase is complete.
 
 ## Phase 3: workspace
 
-- [ ] Main screen layout: project bar, file tree, editor area, git panel,
+- [x] Main screen layout: project bar, file tree, editor area, git panel,
       agent area, status bar.
-- [ ] Project bar: open, switch and close multiple projects.
-- [ ] File tree sidebar: lazy loading, expand and collapse.
-- [ ] Tree drawing: box-drawing guides, folder markers, git status per entry.
-- [ ] File operations: new, rename, delete, move, with confirmation.
-- [ ] External change detection.
-- [ ] Show, hide and resize every section of the screen.
-- [ ] Session restore per project.
+- [x] Project bar: open, switch and close multiple projects.
+- [x] File tree sidebar: lazy loading, expand and collapse.
+- [x] Tree drawing: box-drawing guides, folder markers, git status per entry.
+- [x] File operations: new, rename, delete, move, with confirmation.
+- [x] External change detection.
+- [x] Show, hide and resize every section of the screen.
+- [x] Session restore per project.
 
 ## Phase 4: code editor
 

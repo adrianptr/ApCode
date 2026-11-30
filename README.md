@@ -15,7 +15,9 @@ you, inside a text user interface. It runs in any terminal emulator and in
 native consoles on Windows, Linux and macOS, as a single binary with almost no
 dependencies.
 
-The project is in early development: the main screen is not implemented yet.
+The project is in early development: the workspace works (projects, folder
+tree, file operations and sessions), but files can only be read, and the git
+panel and the agents are not implemented yet.
 See [ROADMAP.md](ROADMAP.md) for the plan.
 
 ## Screenshots
@@ -88,8 +90,11 @@ the Go project:
 git clone https://github.com/aptecstudio/ApCode.git
 cd ApCode
 go build -o apcode ./cmd/apcode
-./apcode --version
+./apcode
 ```
+
+Each argument is a folder to open as a project; with none, the current folder
+is opened. Press `f1` for the shortcuts and `ctrl+q` to quit.
 
 On Windows the binary is `apcode.exe`:
 
@@ -167,6 +172,10 @@ go build -ldflags "-X github.com/aptecstudio/apcode/internal/version.Version=0.1
 | `internal/input` | Input events and escape sequence decoder |
 | `internal/screen` | Colors, cell buffer and renderer |
 | `internal/width` | Cell width of Unicode characters |
+| `internal/app` | Main screen, projects, folder tree and file preview |
+| `internal/files` | Create, rename, move, delete and trash |
+| `internal/git` | State of a repository, through the git executable |
+| `internal/state` | Project settings and sessions |
 | `internal/ui` | Widgets, layout, menus, dialogs and polls |
 | `internal/theme` | The built-in themes, by color role |
 | `internal/keymap` | Registry of the keyboard shortcuts |
