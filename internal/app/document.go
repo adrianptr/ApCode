@@ -81,7 +81,7 @@ func (d *document) load() {
 func (d *document) newEditor(text string) {
 	first, _, _ := strings.Cut(text, "\n")
 	e := editor.New(text, syntax.ForFile(d.path, first))
-	e.Wrap = d.app.config.SoftWrap
+	applyOptions(e, d.app.editorOptions(d))
 	e.Clipboard = &d.app.clipboard
 	d.newLookup(e)
 	e.OnChange = func() { d.changed = time.Now() }

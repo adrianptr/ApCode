@@ -34,16 +34,16 @@ const (
 	cmdNextProject keymap.Command = "next project"
 	cmdPrevProject keymap.Command = "previous project"
 
-	cmdSave           keymap.Command = "save"
-	cmdSaveAll        keymap.Command = "save all"
-	cmdFind           keymap.Command = "find"
-	cmdReplace        keymap.Command = "replace"
-	cmdFindNext       keymap.Command = "find next"
-	cmdFindPrevious   keymap.Command = "find previous"
-	cmdGoTo           keymap.Command = "go to line"
-	cmdWrap           keymap.Command = "soft wrap"
-	cmdNextSection    keymap.Command = "next section"
-	cmdEditorSettings keymap.Command = "editor settings"
+	cmdSave         keymap.Command = "save"
+	cmdSaveAll      keymap.Command = "save all"
+	cmdFind         keymap.Command = "find"
+	cmdReplace      keymap.Command = "replace"
+	cmdFindNext     keymap.Command = "find next"
+	cmdFindPrevious keymap.Command = "find previous"
+	cmdGoTo         keymap.Command = "go to line"
+	cmdWrap         keymap.Command = "soft wrap"
+	cmdNextSection  keymap.Command = "next section"
+	cmdSettings     keymap.Command = "settings"
 
 	cmdCommit  keymap.Command = "commit"
 	cmdPush    keymap.Command = "push"
@@ -67,12 +67,12 @@ func (a *App) bind() {
 	u.Bind(cmdHelp, "help", false, a.help, "f1")
 	u.Bind(cmdMenu, "menu", false, func() { u.Menu.Open(u, 0) }, "f10")
 	u.Bind(cmdQuit, "quit", true, a.quit, "ctrl+q")
-	u.Bind(cmdTheme, "theme", true, func() { u.SetTheme(theme.Next(u.Theme())) }, "ctrl+t")
+	u.Bind(cmdTheme, "theme", true, a.nextTheme, "ctrl+t")
 
 	u.Bind(cmdExplorer, "explorer", false, a.toggle(func(p *project) *ui.Pane { return p.explorer }), "ctrl+b")
 	u.Bind(cmdGit, "git", false, a.toggle(func(p *project) *ui.Pane { return p.gitPane }), "ctrl+g")
 	u.Bind(cmdAgents, "agents", false, a.toggle(func(p *project) *ui.Pane { return p.agentsPane }), "f8")
-	u.Bind(cmdProjectBar, "project bar", false, func() { a.hideBar = !a.hideBar }, "f7")
+	u.Bind(cmdProjectBar, "project bar", false, a.toggleProjectBar, "f7")
 	u.Bind(cmdWider, "wider panel", false, func() { a.widen(2) }, "alt+shift+right")
 	u.Bind(cmdNarrower, "narrower panel", false, func() { a.widen(-2) }, "alt+shift+left")
 	u.Bind(cmdTaller, "taller agents", false, func() { a.heighten(1) }, "alt+shift+up")
@@ -106,9 +106,9 @@ func (a *App) bind() {
 	u.Bind(cmdFindPrevious, "find previous", false,
 		inDocument(func(p *project, _ *document) { p.find.find(true) }), "shift+f3")
 	u.Bind(cmdGoTo, "go to line", false, a.goToDialog, "ctrl+l")
-	u.Bind(cmdWrap, "soft wrap", false, func() { a.setWrap(!a.config.SoftWrap) }, "alt+z")
+	u.Bind(cmdWrap, "soft wrap", false, a.toggleWrap, "alt+z")
 	u.Bind(cmdNextSection, "next section", false, inProject(a.nextSection), "f6")
-	u.Bind(cmdEditorSettings, "editor settings", false, a.editorSettingsDialog, "f9")
+	u.Bind(cmdSettings, "settings", false, func() { a.settingsDialog(0) }, "f9")
 
 	// These are listed here, and read by the editor while it has the focus.
 	u.Keys.Add(editor.Undo, "undo", false, "ctrl+z")
@@ -285,8 +285,12 @@ func (a *App) newMenu() *ui.MenuBar {
 			{Title: i18n.T("menu.project")}, // Filled by updateMenu.
 			{Title: i18n.T("menu.git"), Items: a.gitMenuItems()},
 			{Title: i18n.T("menu.settings"), Items: []ui.MenuItem{
-				{Label: i18n.T("menu.settings.editor"), Command: cmdEditorSettings},
-				{Label: i18n.T("menu.settings.language"), Run: func() { a.languageDialog(a.config.Language) }},
+				{Label: i18n.T("settings.section.general"), Command: cmdSettings},
+				{Label: i18n.T("settings.section.editor"), Run: func() { a.settingsDialog(1) }},
+				{Label: i18n.T("settings.section.appearance"), Run: func() { a.settingsDialog(2) }},
+				{Label: i18n.T("settings.section.keys"), Run: func() { a.settingsDialog(3) }},
+				{Label: i18n.T("settings.section.git"), Run: func() { a.settingsDialog(4) }},
+				{Label: i18n.T("settings.section.agents"), Run: func() { a.settingsDialog(5) }},
 			}},
 			{Title: i18n.T("menu.help"), Items: []ui.MenuItem{
 				{Label: i18n.T("menu.help.shortcuts"), Command: cmdHelp},
@@ -310,7 +314,7 @@ func (a *App) updateMenu() {
 		{Label: i18n.T("menu.project.close"), Run: a.closeProject, Disabled: noProject},
 		{Label: i18n.T("menu.project.next"), Command: cmdNextProject, Disabled: noProject},
 		{Label: i18n.T("menu.project.previous"), Command: cmdPrevProject, Disabled: noProject},
-		{Label: i18n.T("menu.project.settings"), Run: a.settingsDialog, Disabled: noProject},
+		{Label: i18n.T("menu.project.settings"), Run: func() { a.settingsDialog(0) }, Disabled: noProject},
 	}
 	if len(a.projects) > 0 {
 		items = append(items, ui.MenuItem{Separator: true})

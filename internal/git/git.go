@@ -146,8 +146,14 @@ func Interactive(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	return cmd
 }
 
-// Read returns the state of the repository that holds dir.
+// Read returns the state of the repository that holds dir, with the usual
+// number of commits of its history.
 func Read(ctx context.Context, dir string) (*Info, error) {
+	return ReadHistory(ctx, dir, maxLog)
+}
+
+// ReadHistory is like Read, with the given number of commits of the history.
+func ReadHistory(ctx context.Context, dir string, history int) (*Info, error) {
 	// The message is read, so it must not be translated.
 	out, err := outputEnv(ctx, []string{"LC_ALL=C"}, dir, "", "rev-parse", "--show-toplevel", "--show-prefix")
 	if err != nil {
@@ -173,7 +179,7 @@ func Read(ctx context.Context, dir string) (*Info, error) {
 	}
 
 	// A repository with no commit has no history.
-	if out, err := output(ctx, info.Root, "", "log", "-n", strconv.Itoa(maxLog), "--no-show-signature",
+	if out, err := output(ctx, info.Root, "", "log", "-n", strconv.Itoa(max(history, 1)), "--no-show-signature",
 		"--pretty=format:%h%x00%s"); err == nil {
 		for _, line := range strings.Split(out, "\n") {
 			if hash, summary, ok := strings.Cut(line, "\x00"); ok {

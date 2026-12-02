@@ -99,12 +99,11 @@ func (a *App) documents() []*document {
 
 // autoSave saves the modified files, when the user asked for it.
 func (a *App) autoSave(delay time.Duration) {
-	if !a.config.AutoSave {
-		return
-	}
 	now := time.Now()
 	for _, d := range a.documents() {
-		d.autoSave(now, delay)
+		if a.editorOptions(d).AutoSave {
+			d.autoSave(now, delay)
+		}
 	}
 	a.updateTabs()
 }

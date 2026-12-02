@@ -11,11 +11,13 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/aptecstudio/apcode/internal/git"
 	"github.com/aptecstudio/apcode/internal/i18n"
 	"github.com/aptecstudio/apcode/internal/keymap"
+	"github.com/aptecstudio/apcode/internal/settings"
 	"github.com/aptecstudio/apcode/internal/state"
 	"github.com/aptecstudio/apcode/internal/term"
 	"github.com/aptecstudio/apcode/internal/theme"
@@ -23,13 +25,8 @@ import (
 	"github.com/aptecstudio/apcode/internal/version"
 )
 
-const (
-	// refreshInterval is how often the disk is checked for changes made by
-	// other programs.
-	refreshInterval = 2 * time.Second
-
-	gitTimeout = 10 * time.Second
-)
+// gitTimeout limits the commands that read the repository.
+const gitTimeout = 10 * time.Second
 
 // App is the running program.
 type App struct {
@@ -41,9 +38,15 @@ type App struct {
 	hideBar  bool
 	menu     *ui.MenuBar
 
-	config    state.Config
-	clipboard clipboard
-	asking    bool // Whether the question about unsaved changes is open.
+	config settings.Global
+	// settings is the window of the settings, while it is open.
+	settings *settingsDialog
+	// tickSeconds is how often the disk and the repository are read again, and
+	// retick tells the timer that it changed.
+	tickSeconds atomic.Int64
+	retick      chan struct{}
+	clipboard   clipboard
+	asking      bool // Whether the question about unsaved changes is open.
 
 	draftFailed bool // Whether writing a draft has failed.
 
@@ -67,9 +70,14 @@ func New(store state.Store, paths []string) (*App, error) {
 		a.syncDrafts(true)
 	}
 	a.clipboard.ui = a.ui
-	config, configErr := store.Config()
+	config, configProblems, configErr := store.Config()
 	a.config = config
+	a.retick = make(chan struct{}, 1)
+	a.tickSeconds.Store(int64(config.Git.RefreshSeconds))
+	a.ui.SetTheme(config.Appearance.Theme)
+	a.hideBar = !config.Appearance.ProjectBar
 	a.bind()
+	keyProblems := a.applyKeys()
 	a.menu = a.newMenu()
 	a.ui.Menu = a.menu
 	a.ui.Status = &ui.StatusBar{
@@ -82,10 +90,17 @@ func New(store state.Store, paths []string) (*App, error) {
 	if configErr != nil {
 		problems = append(problems, fmt.Errorf("%s: %w", i18n.T("app.settings_not_read"), configErr))
 	}
+	if len(configProblems) > 0 {
+		problems = append(problems, &problemsError{problems: configProblems})
+	}
+	if len(keyProblems) > 0 {
+		problems = append(problems, &problemsError{problems: keyProblems})
+	}
 	for _, path := range paths {
 		if err := a.open(path); err != nil {
 			var broken *sessionError
-			if !errors.As(err, &broken) {
+			var soft *problemsError
+			if !errors.As(err, &broken) && !errors.As(err, &soft) {
 				return nil, err
 			}
 			problems = append(problems, err)
@@ -105,12 +120,15 @@ func (a *App) Run() error {
 	done := make(chan struct{})
 	defer close(done)
 	go func() {
-		ticker := time.NewTicker(refreshInterval)
+		every := func() time.Duration { return time.Duration(max(a.tickSeconds.Load(), 1)) * time.Second }
+		ticker := time.NewTicker(every())
 		defer ticker.Stop()
 		for {
 			select {
 			case <-done:
 				return
+			case <-a.retick:
+				ticker.Reset(every())
 			case <-ticker.C:
 				a.ui.Post(a.tick)
 			}
@@ -167,15 +185,43 @@ func (a *App) open(path string) error {
 	}
 
 	p := newProject(a, root)
+	var soft []error
+	var configErr error
+	p.config, soft, configErr = a.store.ProjectConfig(root)
+	if configErr != nil {
+		soft = append(soft, fmt.Errorf("%s: %w", p.name, configErr))
+	}
 	session, err := a.store.Session(root)
 	if err != nil {
 		err = &sessionError{p.name, err}
+	}
+	if len(soft) > 0 {
+		err = errors.Join(err, &problemsError{p.name, soft})
 	}
 	p.restore(session)
 	a.projects = append(a.projects, p)
 	a.activate(len(a.projects) - 1)
 	a.offerDrafts(p)
 	return err
+}
+
+// problemsError reports settings of a project that are not valid, which are
+// replaced by the usual ones.
+type problemsError struct {
+	project  string
+	problems []error
+}
+
+func (e *problemsError) Error() string {
+	lines := make([]string, len(e.problems))
+	for i, p := range e.problems {
+		lines[i] = p.Error()
+	}
+	header := i18n.T("app.settings_problems")
+	if e.project != "" {
+		header = i18n.T("app.project_settings_problems", e.project)
+	}
+	return header + "\n" + strings.Join(lines, "\n")
 }
 
 // sessionError reports a session that could not be read.
@@ -308,7 +354,7 @@ func (a *App) refreshGit() {
 		return
 	}
 	a.gitBusy = true
-	root := p.root
+	root, history := p.root, a.config.Git.History
 	var diffs []*diffSpec
 	for _, d := range p.docs {
 		// A commit never changes.
@@ -321,7 +367,7 @@ func (a *App) refreshGit() {
 		ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 		defer cancel()
 		// Without git, or outside a repository, the panel says why.
-		info, err := git.Read(ctx, root)
+		info, err := git.ReadHistory(ctx, root, history)
 		texts := make(map[string]string, len(diffs))
 		if info != nil {
 			for _, spec := range diffs {

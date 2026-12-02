@@ -9,6 +9,7 @@ import (
 
 	"github.com/aptecstudio/apcode/internal/i18n"
 	"github.com/aptecstudio/apcode/internal/input"
+	"github.com/aptecstudio/apcode/internal/settings"
 	"github.com/aptecstudio/apcode/internal/state"
 	"github.com/aptecstudio/apcode/internal/ui"
 )
@@ -30,6 +31,8 @@ type project struct {
 	tabs *ui.TabStrip
 	docs []*document // One for each tab.
 	find *finder
+
+	config settings.Project // The settings of the project, which change the editor.
 
 	git        *gitPanel
 	agentPanel *placeholder

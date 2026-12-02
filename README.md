@@ -179,6 +179,20 @@ A pack lists the text of each key, as in `internal/i18n/en.json`, which is the
 template to copy for a new language. A text that a pack lacks is shown in
 English.
 
+## Configuration
+
+The settings of the user are in `config.json` inside the configuration folder
+of ApCode (`os.UserConfigDir()/apcode/`), and those of a project in
+`.apcode/config.json` inside it. Press `f9` to change them in the settings
+window, with the sections General, Editor, Appearance, Keybindings, Git and
+Agents. A project can only change the options of the editor.
+
+A value that is not valid is replaced by the usual one when the file is read,
+and ApCode says which one it was. Keys, passwords and tokens are never kept in
+the settings: an agent profile names the environment variable that holds its
+key (`credentials_env`), and a key written in the file is reported and never
+read or written back.
+
 ## Project layout
 
 | Path | Content |
@@ -200,7 +214,8 @@ English.
 | `internal/syntax` | Syntax highlighting |
 | `internal/files` | Create, rename, move, delete and trash |
 | `internal/git` | Repository state and changes, through the git executable |
-| `internal/state` | Project settings and sessions |
+| `internal/settings` | The configuration model: user and project settings, agent profiles |
+| `internal/state` | Reading and writing settings, sessions, drafts and the trash |
 | `internal/ui` | Widgets, layout, menus, dialogs and polls |
 | `internal/theme` | The built-in themes, by color role |
 | `internal/keymap` | Registry of the keyboard shortcuts |

@@ -64,7 +64,7 @@ func start(paths []string, lang string) error {
 	}
 	// A problem with the settings is reported by the program, which reads them
 	// again. A language asked for that is not installed stops here.
-	config, _ := store.Config()
+	config, _, _ := store.Config()
 	pack, err := i18n.Choose(i18n.Dir(store.Dir), lang, config.Language)
 	if err != nil && lang != "" {
 		return err

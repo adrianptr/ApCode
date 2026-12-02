@@ -23,7 +23,7 @@ func (s *workspace) Draw(c ui.Canvas) {
 	body := c.Sub(ui.Rect{Y: top, W: w, H: max(h-top, 0)})
 	p := s.app.current()
 	if p == nil {
-		(&ui.Label{Text: i18n.T("screen.no_project"), Secondary: true}).Draw(body)
+		(&ui.Label{Text: i18n.T("screen.no_project", s.app.ui.Keys.Label(cmdOpenProject)), Secondary: true}).Draw(body)
 		return
 	}
 	p.rows.Draw(body)

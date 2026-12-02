@@ -92,6 +92,12 @@ func New(text string, lang *syntax.Language) *Editor {
 	return e
 }
 
+// AutoIndent makes the tab key insert what the text and the language say, as
+// when the editor was made.
+func (e *Editor) AutoIndent() {
+	e.IndentTabs, e.IndentWidth = detectIndent(e.Text(), e.lang)
+}
+
 // Language returns the language used for highlighting, or nil.
 func (e *Editor) Language() *syntax.Language {
 	return e.lang

@@ -16,6 +16,7 @@ import (
 	"github.com/aptecstudio/apcode/internal/files"
 	"github.com/aptecstudio/apcode/internal/git"
 	"github.com/aptecstudio/apcode/internal/i18n"
+	"github.com/aptecstudio/apcode/internal/settings"
 	"github.com/aptecstudio/apcode/internal/syntax"
 	"github.com/aptecstudio/apcode/internal/ui"
 )
@@ -72,7 +73,7 @@ func (d *document) showDiff(text string) {
 	if d.edit == nil {
 		e := editor.New(text, syntax.ForFile("changes.diff", ""))
 		e.ReadOnly = true
-		e.Wrap = d.app.config.SoftWrap
+		e.Wrap = d.app.editorOptions(d).SoftWrap
 		e.Clipboard = &d.app.clipboard
 		d.newLookup(e)
 		d.edit = e
@@ -430,10 +431,21 @@ func (a *App) divergedDialog(p *project) {
 			a.gitRun(p, run, done)
 		}
 	}
+	merge := join(i18n.T("button.merge"), git.Merge, "merge", "--no-edit", "@{upstream}")
+	rebase := join(i18n.T("button.rebase"), git.Rebase, "rebase", "@{upstream}")
+	// The settings may say how to join the branches, without asking.
+	switch a.config.Git.Diverged {
+	case settings.PullMerge:
+		merge()
+		return
+	case settings.PullRebase:
+		rebase()
+		return
+	}
 	d := a.ui.Message(i18n.T("pull.title"),
 		i18n.T("pull.diverged"),
-		&ui.Button{Label: i18n.T("button.merge"), OnPress: join(i18n.T("button.merge"), git.Merge, "merge", "--no-edit", "@{upstream}")},
-		&ui.Button{Label: i18n.T("button.rebase"), OnPress: join(i18n.T("button.rebase"), git.Rebase, "rebase", "@{upstream}")},
+		&ui.Button{Label: i18n.T("button.merge"), OnPress: merge},
+		&ui.Button{Label: i18n.T("button.rebase"), OnPress: rebase},
 		&ui.Button{Label: i18n.T("button.cancel")})
 	d.Default = 2
 	a.ui.Focus(d.Buttons[2])

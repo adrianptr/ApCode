@@ -545,6 +545,61 @@ earlier entries, these replace them.
 - Reason: decisions of the human (symbolic keys, JSON, the Language dialog
   with Install). The hints are the agent's choice, to keep the change small.
 
+### 2026-12-02: settings (phase 6)
+
+- The model is in `internal/settings`; `internal/state` reads and writes the
+  files. `config.json` of the user has `language`, `appearance` (`theme`,
+  `project_bar`), `editor`, `git`, `keys` and `agents`. A file from before the
+  sections, with `auto_save` and `soft_wrap` at the top, is still read and is
+  written in the new form.
+- The settings window (`f9`, and Settings in the menu bar, one entry for each
+  section) has the sections on the left and their options on the right, with
+  Ok, Apply and Cancel. It edits copies, and keeps them only when they are
+  valid. It replaces the dialogs Editor, Language and Project Settings. The
+  command `editor settings` is now `settings`. Reason: decision of the human.
+- A project can change only the options of the editor (`auto_save`,
+  `soft_wrap`, `indent`, `indent_width`, `tab_width`), in
+  `.apcode/config.json`, together with `session_in_project`. Only the values
+  that differ from the ones of the user are kept in the project, and an option
+  that is not there follows the user. `alt+z` changes soft wrapping in the
+  project when it sets that option, and for the user otherwise. Reason:
+  decision of the human.
+- Options of the editor: auto save, soft wrap, indent (`auto`, `tabs` or
+  `spaces`, where `auto` is as the file or its language does), the spaces per
+  level (1 to 16) and the width of a tab (1 to 16). Options of git: how often
+  the repository is read (1 to 3600 seconds), the commits in the history (1 to
+  1000) and what a pull does when both branches have new commits (`ask`,
+  `merge` or `rebase`). Appearance: the theme, which is now kept, and whether
+  the project bar shows, which is now kept too. These sets are the agent's
+  choice.
+- Keys are changed in the section Keybindings: Enter or Change on a command
+  asks for the new key, which replaces its keys. A key that another command has
+  is refused, naming that command; so are escape, enter, tab, backspace, the
+  arrows and a key without `ctrl`, `alt` or a function key, because the
+  widgets use them. Reset returns the usual keys of a command, and Reset All of
+  all of them. `keys` in the file maps the name of a command to its keys; one
+  that is not known, not valid or taken is reported and keeps its usual keys.
+  Reason: decision of the human.
+- An agent profile has `name`, `backend` (`http` with an `endpoint`, or
+  `process` with a `command`), `model`, `credentials_env`, `system_prompt`,
+  `permissions` and `limits`. The permissions are `read`, `write`, `run` and
+  `network`, each `deny`, `ask` or `allow`; that is also the approval policy:
+  `ask` means that the human approves each time. The limits are `max_tokens`,
+  `timeout_seconds` and `max_steps`, where zero means no limit. A new profile
+  reads files, asks before writing and running, and has no network. Names are
+  unique, and one profile is the default. Reason: decision of the human for
+  the three states; the fields are the agent's choice.
+- Secrets are never kept: `credentials_env` is the name of an environment
+  variable, which must look like one (letters, digits and underscores). An
+  address with a user name or a `key=` in it is refused. A profile with a field
+  named `api_key`, `key`, `token`, `secret`, `password`, `authorization` or
+  `credentials` is reported, and the field is not read or written back.
+  `settings.Secret` reads the key from the variable when an agent needs it.
+- When a file is read, each value that is not valid is replaced by the usual
+  one, a profile that cannot be used is dropped, and a window lists the
+  problems with the path of each setting. Saving refuses settings that are not
+  valid. The messages are translated, and the paths of the settings are not.
+
 ## Conventions
 
 - Repository content is in English. Conversations follow the human's

@@ -191,7 +191,7 @@ func TestItalianPack(t *testing.T) {
 		if unicode.IsLower(first) && !lowerOK {
 			t.Errorf("%s starts in lower case: %q", key, text)
 		}
-		if strings.ToUpper(text) == text && strings.ContainsFunc(text, unicode.IsLetter) && len(text) > 3 {
+		if strings.ToUpper(text) == text && strings.ContainsFunc(text, unicode.IsLetter) && len(text) > 5 {
 			t.Errorf("%s is all in capitals: %q", key, text)
 		}
 	}

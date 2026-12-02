@@ -11,7 +11,6 @@ import (
 
 	"github.com/aptecstudio/apcode/internal/files"
 	"github.com/aptecstudio/apcode/internal/i18n"
-	"github.com/aptecstudio/apcode/internal/state"
 	"github.com/aptecstudio/apcode/internal/ui"
 )
 
@@ -285,44 +284,6 @@ func (a *App) goToDialog() {
 	})
 }
 
-func (a *App) editorSettingsDialog() {
-	autoSave := &ui.Checkbox{Label: i18n.T("settings.auto_save"), Checked: a.config.AutoSave}
-	softWrap := &ui.Checkbox{Label: i18n.T("settings.soft_wrap"), Checked: a.config.SoftWrap}
-	d := &ui.Dialog{
-		Title:  i18n.T("settings.editor_title"),
-		Width:  dialogWidth,
-		Height: 11,
-		Body: stack{
-			{autoSave, 1},
-			{&ui.Label{Text: i18n.T("settings.auto_save_note"), Secondary: true}, 2},
-			{softWrap, 1},
-			{&ui.Label{Text: i18n.T("settings.soft_wrap_note"), Secondary: true}, 1},
-		},
-	}
-	d.Buttons = []*ui.Button{
-		{Label: i18n.T("button.save"), OnPress: func() {
-			d.Close()
-			a.config.AutoSave = autoSave.Checked
-			a.setWrap(softWrap.Checked)
-		}},
-		{Label: i18n.T("button.cancel"), OnPress: d.Close},
-	}
-	a.ui.Open(d)
-}
-
-// setWrap changes soft wrapping in every editor, and writes the settings.
-func (a *App) setWrap(wrap bool) {
-	a.config.SoftWrap = wrap
-	for _, d := range a.documents() {
-		if d.edit != nil {
-			d.edit.Wrap = wrap
-		}
-	}
-	if err := a.store.SaveConfig(a.config); err != nil {
-		a.report(err)
-	}
-}
-
 func (a *App) openDialog() {
 	a.prompt(i18n.T("open.title"), i18n.T("open.label"), "", func(folder string) error {
 		if folder == "" {
@@ -337,43 +298,4 @@ func (a *App) openDialog() {
 		}
 		return nil
 	})
-}
-
-func (a *App) settingsDialog() {
-	p := a.current()
-	if p == nil {
-		return
-	}
-	config, err := a.store.ProjectConfig(p.root)
-	if err != nil {
-		a.report(err)
-		return
-	}
-	inProject := &ui.Checkbox{Label: i18n.T("project_settings.session"), Checked: config.SessionInProject}
-	d := &ui.Dialog{
-		Title:  i18n.T("project_settings.title"),
-		Width:  dialogWidth,
-		Height: 11,
-		Body: stack{
-			{&ui.Label{Text: i18n.T("project_settings.project", p.name)}, 2},
-			{inProject, 2},
-			{&ui.Label{Text: i18n.T("project_settings.gitignore"), Secondary: true}, 2},
-		},
-	}
-	d.Buttons = []*ui.Button{
-		{Label: i18n.T("button.save"), OnPress: func() {
-			d.Close()
-			config := state.ProjectConfig{SessionInProject: inProject.Checked}
-			err := a.store.SaveProjectConfig(p.root, config)
-			if err == nil {
-				err = a.store.SaveSession(p.root, p.session())
-			}
-			if err != nil {
-				a.report(err)
-			}
-			a.changed(p, p.tree.selection().rel)
-		}},
-		{Label: i18n.T("button.cancel"), OnPress: d.Close},
-	}
-	a.ui.Open(d)
 }

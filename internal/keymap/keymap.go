@@ -20,6 +20,8 @@ type Binding struct {
 	Command Command
 	Title   string // A short description in lower case.
 	Keys    []input.Key
+	// Default is what the keys were when the command was registered.
+	Default []input.Key
 	// Everywhere makes the shortcut work while a dialog or a menu is open.
 	Everywhere bool
 }
@@ -47,7 +49,54 @@ func (m *Map) Add(cmd Command, title string, everywhere bool, keys ...string) {
 		}
 		b.Keys = append(b.Keys, k)
 	}
+	b.Default = slices.Clone(b.Keys)
 	m.bindings = append(m.bindings, b)
+}
+
+// Rebind gives a command other keys, written as in Parse, or none. A key that
+// another command has is refused, and the error names that command. Nothing
+// changes when it fails.
+func (m *Map) Rebind(cmd Command, keys ...string) error {
+	i := slices.IndexFunc(m.bindings, func(b Binding) bool { return b.Command == cmd })
+	if i < 0 {
+		return fmt.Errorf("unknown command %q", cmd)
+	}
+	var parsed []input.Key
+	for _, s := range keys {
+		k, err := Parse(s)
+		if err != nil {
+			return err
+		}
+		if slices.Contains(parsed, k) {
+			return fmt.Errorf("the key %s is written twice", s)
+		}
+		if other, ok := m.Lookup(k); ok && other.Command != cmd {
+			return &ConflictError{Key: k, Command: other.Command, Title: other.Title}
+		}
+		parsed = append(parsed, k)
+	}
+	m.bindings[i].Keys = parsed
+	return nil
+}
+
+// Reset gives a command the keys it was registered with.
+func (m *Map) Reset(cmd Command) {
+	for i, b := range m.bindings {
+		if b.Command == cmd {
+			m.bindings[i].Keys = slices.Clone(b.Default)
+		}
+	}
+}
+
+// ConflictError reports a key that another command already has.
+type ConflictError struct {
+	Key     input.Key
+	Command Command
+	Title   string
+}
+
+func (e *ConflictError) Error() string {
+	return fmt.Sprintf("%s is bound to %q", e.Key, e.Command)
 }
 
 // Lookup returns the binding of a key.

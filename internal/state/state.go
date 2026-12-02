@@ -12,42 +12,35 @@ import (
 	"path/filepath"
 
 	"github.com/aptecstudio/apcode/internal/i18n"
+	"github.com/aptecstudio/apcode/internal/settings"
 )
 
 // projectDir is the folder of ApCode inside a project.
 const projectDir = ".apcode"
 
-// Config holds the settings of the user, for every project.
-type Config struct {
-	// AutoSave saves the modified files without being asked.
-	AutoSave bool `json:"auto_save"`
-	// SoftWrap breaks long lines in the editor.
-	SoftWrap bool `json:"soft_wrap"`
-	// Language is the code of the language of the interface. It is empty to
-	// follow the language of the system.
-	Language string `json:"language,omitempty"`
-}
-
 func (s Store) configPath() string {
 	return filepath.Join(s.Dir, "config.json")
 }
 
-// Config returns the settings of the user, or the zero value.
-func (s Store) Config() (Config, error) {
-	var c Config
-	return c, load(s.configPath(), &c)
+// Config returns the settings of the user, or the usual ones when there is no
+// file. What is not valid is replaced by the usual values, and each problem is
+// returned, for the program to report.
+func (s Store) Config() (settings.Global, []error, error) {
+	data, err := read(s.configPath())
+	if err != nil {
+		return settings.Defaults(), nil, err
+	}
+	g, problems := settings.Parse(data)
+	return g, problems, nil
 }
 
-// SaveConfig writes the settings of the user.
-func (s Store) SaveConfig(c Config) error {
-	return save(s.configPath(), c)
-}
-
-// ProjectConfig holds the settings of a project, kept inside it.
-type ProjectConfig struct {
-	// SessionInProject stores the session in the project folder, instead of
-	// the configuration folder of the user.
-	SessionInProject bool `json:"session_in_project"`
+// SaveConfig writes the settings of the user. Settings that are not valid are
+// refused.
+func (s Store) SaveConfig(g settings.Global) error {
+	if problems := g.Validate(); len(problems) > 0 {
+		return errors.Join(problems...)
+	}
+	return save(s.configPath(), g)
 }
 
 // Session is the state of a project to restore when it is opened again. Paths
@@ -111,19 +104,27 @@ func projectFile(root, name string) (string, error) {
 }
 
 // ProjectConfig returns the settings of a project. A project with no settings
-// has the zero value.
-func (s Store) ProjectConfig(root string) (ProjectConfig, error) {
-	var c ProjectConfig
+// has the zero value. What is not valid is dropped, and each problem is
+// returned, for the program to report.
+func (s Store) ProjectConfig(root string) (settings.Project, []error, error) {
 	path, err := projectFile(root, "config.json")
 	if err != nil {
-		return c, err
+		return settings.Project{}, nil, err
 	}
-	return c, load(path, &c)
+	data, err := read(path)
+	if err != nil {
+		return settings.Project{}, nil, err
+	}
+	p, problems := settings.ParseProject(data)
+	return p, problems, nil
 }
 
 // SaveProjectConfig writes the settings of a project. When the session leaves
 // the project folder, its file there is removed.
-func (s Store) SaveProjectConfig(root string, c ProjectConfig) error {
+func (s Store) SaveProjectConfig(root string, c settings.Project) error {
+	if problems := c.Validate(); len(problems) > 0 {
+		return errors.Join(problems...)
+	}
 	config, err := projectFile(root, "config.json")
 	if err != nil {
 		return err
@@ -144,7 +145,7 @@ func (s Store) SaveProjectConfig(root string, c ProjectConfig) error {
 }
 
 func (s Store) sessionPath(root string) (string, error) {
-	c, err := s.ProjectConfig(root)
+	c, _, err := s.ProjectConfig(root)
 	if err != nil {
 		return "", err
 	}
@@ -171,6 +172,15 @@ func (s Store) SaveSession(root string, session Session) error {
 		return err
 	}
 	return save(path, session)
+}
+
+// read returns the content of a file, or nothing when there is none.
+func read(path string) ([]byte, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return data, err
 }
 
 // load reads a JSON file into v, which is left unchanged when there is none.

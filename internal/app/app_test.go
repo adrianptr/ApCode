@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -59,7 +60,12 @@ func newHarness(t *testing.T, store state.Store, roots ...string) *harness {
 	a.inline = true
 	for _, root := range roots {
 		if err := a.open(root); err != nil {
-			t.Fatal(err)
+			// Settings that are not valid are reported, as the program does.
+			var soft *problemsError
+			if !errors.As(err, &soft) {
+				t.Fatal(err)
+			}
+			a.report(err)
 		}
 	}
 	h := &harness{t: t, a: a, buf: screen.NewBuffer(100, 30), store: store}
@@ -383,10 +389,10 @@ func TestDeletedWhileOpen(t *testing.T) {
 
 func TestAutoSave(t *testing.T) {
 	h := start(t)
-	h.press("f9")
-	h.expect("Editor Settings", "[ ] Auto Save")
-	h.press("space", "s")
-	if c, err := h.store.Config(); err != nil || !c.AutoSave {
+	h.press("f9", "down", "tab", "tab")
+	h.expect("Settings", "All projects", "[ ] Auto Save")
+	h.press("space", "o")
+	if c, _, err := h.store.Config(); err != nil || !c.Editor.AutoSave {
 		t.Fatalf("config = %+v, %v", c, err)
 	}
 
@@ -644,7 +650,7 @@ func TestSectionsCycleAndWrap(t *testing.T) {
 	}
 
 	h.press("alt+z")
-	if !d.edit.Wrap || !h.a.config.SoftWrap {
+	if !d.edit.Wrap || !h.a.config.Editor.SoftWrap {
 		t.Error("soft wrap was not turned on")
 	}
 }
@@ -900,18 +906,18 @@ func TestSessionRestore(t *testing.T) {
 func TestProjectSettings(t *testing.T) {
 	h := start(t)
 
-	h.a.settingsDialog()
+	h.a.settingsDialog(0)
 	h.draw()
 	h.expect("Store the Session in .apcode")
-	h.press("space", "s")
+	h.press("tab", "tab", "tab", "space", "o")
 	if !h.exists(".apcode/session.json") || !h.exists(".apcode/config.json") {
 		t.Fatalf("the session is not in the project:\n%s", h.text())
 	}
 	h.expect(".apcode/")
 
-	h.a.settingsDialog()
+	h.a.settingsDialog(0)
 	h.draw()
-	h.press("space", "s")
+	h.press("tab", "tab", "tab", "space", "o")
 	if h.exists(".apcode/session.json") {
 		t.Error("the session stayed in the project")
 	}

@@ -110,13 +110,13 @@ is released when every phase is complete.
 
 ## Phase 6: settings
 
-- [ ] Configuration model in JSON: global and per project.
-- [ ] Settings screen with sections: general, editor, appearance,
+- [x] Configuration model in JSON: global and per project.
+- [x] Settings screen with sections: general, editor, appearance,
       keybindings, git, agents.
-- [ ] Agent profiles: name, backend, model, endpoint, credentials source,
+- [x] Agent profiles: name, backend, model, endpoint, credentials source,
       system prompt, permissions, approval policy, limits.
-- [ ] Validation and clear error messages.
-- [ ] Secrets read from environment variables, never written in plain text.
+- [x] Validation and clear error messages.
+- [x] Secrets read from environment variables, never written in plain text.
 
 ## Phase 7: agent runtime
 

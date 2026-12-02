@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/aptecstudio/apcode/internal/i18n"
-	"github.com/aptecstudio/apcode/internal/ui"
 )
 
 // languageChoice is an entry of the list of languages. The code is empty for
@@ -29,53 +28,18 @@ func (a *App) languageChoices() []languageChoice {
 	return choices
 }
 
-// languageDialog lets the user choose the language of the interface, or
-// install a language pack. The list starts on the language with the given
-// code, or on the one in use.
-func (a *App) languageDialog(code string) {
-	choices := a.languageChoices()
-	list := &ui.List{}
-	for i, c := range choices {
-		list.Items = append(list.Items, c.label)
-		if c.code == code {
-			list.Selected = i
-		}
-	}
-	d := &ui.Dialog{
-		Title:  i18n.T("language.title"),
-		Width:  dialogWidth,
-		Height: min(len(choices), 10) + 6,
-		Body:   &ui.Frame{Body: list},
-	}
-	choose := func() {
-		d.Close()
-		a.setLanguage(choices[list.Selected].code)
-	}
-	list.OnActivate = func(int) { choose() }
-	d.Buttons = []*ui.Button{
-		{Label: i18n.T("button.ok"), OnPress: choose},
-		{Label: i18n.T("language.install"), OnPress: func() {
-			d.Close()
-			a.installLanguageDialog()
-		}},
-		{Label: i18n.T("button.cancel"), OnPress: d.Close},
-	}
-	a.ui.Open(d)
+// chooseLanguage returns the pack for a language code of the settings: nil for
+// English, and the language of the system when the code is empty.
+func chooseLanguage(a *App, code string) (*i18n.Pack, error) {
+	return i18n.Choose(i18n.Dir(a.store.Dir), "", code)
 }
 
-// setLanguage changes the language of the interface at once, and remembers it.
-// An empty code follows the language of the system.
-func (a *App) setLanguage(code string) {
-	pack, err := i18n.Choose(i18n.Dir(a.store.Dir), "", code)
-	if err != nil {
-		a.report(err)
-		return
+// codeOf returns the code of a pack, which is that of English for nil.
+func codeOf(p *i18n.Pack) string {
+	if p == nil {
+		return i18n.English().Code
 	}
-	a.config.Language = code
-	a.applyLanguage(pack)
-	if err := a.store.SaveConfig(a.config); err != nil {
-		a.report(err)
-	}
+	return p.Code
 }
 
 // applyLanguage makes a pack the current language, and writes again the texts
@@ -90,8 +54,9 @@ func (a *App) applyLanguage(pack *i18n.Pack) {
 	}
 }
 
-// installLanguageDialog asks for a language file and installs it.
-func (a *App) installLanguageDialog() {
+// installLanguageDialog asks for a language file and installs it. After it,
+// done runs, to show the new language.
+func (a *App) installLanguageDialog(done func()) {
 	a.prompt(i18n.T("language.install_title"), i18n.T("language.install_label"), "", func(path string) error {
 		pack, err := i18n.Install(i18n.Dir(a.store.Dir), expandHome(strings.TrimSpace(path)))
 		if err != nil {
@@ -101,8 +66,8 @@ func (a *App) installLanguageDialog() {
 		if len(pack.Skipped) > 0 {
 			text += "\n\n" + i18n.T("language.skipped", len(pack.Skipped))
 		}
-		a.ui.Message(i18n.T("language.title"), text,
-			&ui.Button{Label: i18n.T("button.ok"), OnPress: func() { a.languageDialog(pack.Code) }})
+		a.ui.Message(i18n.T("language.title"), text)
+		done()
 		return nil
 	})
 }
