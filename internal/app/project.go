@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/aptecstudio/apcode/internal/i18n"
 	"github.com/aptecstudio/apcode/internal/input"
 	"github.com/aptecstudio/apcode/internal/state"
 	"github.com/aptecstudio/apcode/internal/ui"
@@ -28,7 +29,7 @@ type project struct {
 	tree *tree
 	tabs *ui.TabStrip
 	docs []*document // One for each tab.
-	find *findBar
+	find *finder
 
 	git        *gitPanel
 	agentPanel *placeholder
@@ -43,19 +44,33 @@ func newProject(a *App, root string) *project {
 		root:       root,
 		name:       filepath.Base(root),
 		tabs:       &ui.TabStrip{},
-		agentPanel: &placeholder{text: "Agents are not available yet."},
+		agentPanel: &placeholder{},
 	}
 	p.tree = newTree(a, root, p.openFile)
-	p.find = newFindBar(p)
+	p.find = newFinder(p)
 	p.git = newGitPanel(p)
 
-	p.explorer = &ui.Pane{Widget: &ui.Frame{Title: "Explorer", Body: p.tree}, Size: explorerWidth, Min: 14}
-	p.editor = &ui.Pane{Widget: &ui.Frame{Title: "Editor", Body: &editorArea{p}}, Min: 20}
-	p.gitPane = &ui.Pane{Widget: &ui.Frame{Title: "Git", Body: p.git}, Size: gitWidth, Min: 16}
+	p.explorer = &ui.Pane{Widget: &ui.Frame{Body: p.tree}, Size: explorerWidth, Min: 14}
+	p.editor = &ui.Pane{Widget: &ui.Frame{Body: &editorArea{p}}, Min: 20}
+	p.gitPane = &ui.Pane{Widget: &ui.Frame{Body: p.git}, Size: gitWidth, Min: 16}
 	p.columns = &ui.Split{Gap: 1, Panes: []*ui.Pane{p.explorer, p.editor, p.gitPane}}
-	p.agentsPane = &ui.Pane{Widget: &ui.Frame{Title: "Agents", Body: p.agentPanel}, Size: agentsHeight, Min: 4}
+	p.agentsPane = &ui.Pane{Widget: &ui.Frame{Body: p.agentPanel}, Size: agentsHeight, Min: 4}
 	p.rows = &ui.Split{Vertical: true, Panes: []*ui.Pane{{Widget: p.columns, Min: 6}, p.agentsPane}}
+	p.translate()
 	return p
+}
+
+// translate writes in the current language the texts that the project keeps:
+// the titles of its panes, and the labels of its buttons and options.
+func (p *project) translate() {
+	frame := func(pane *ui.Pane) *ui.Frame { return pane.Widget.(*ui.Frame) }
+	frame(p.explorer).Title = i18n.T("pane.explorer")
+	frame(p.editor).Title = i18n.T("pane.editor")
+	frame(p.gitPane).Title = i18n.T("pane.git")
+	frame(p.agentsPane).Title = i18n.T("pane.agents")
+	p.agentPanel.text = i18n.T("project.agents_unavailable")
+	p.git.translate()
+	p.find.translate()
 }
 
 // document returns the file of the active tab, or nil.
@@ -96,6 +111,7 @@ func (p *project) closeTab(i int) {
 		return
 	}
 	active := p.tabs.Active
+	closed := p.docs[i]
 	// A closed file keeps no draft, unless it still waits for an answer.
 	if d := p.docs[i]; !d.draft.held && !d.modified() {
 		d.dropDraft()
@@ -109,8 +125,10 @@ func (p *project) closeTab(i int) {
 	if d := p.document(); d != nil {
 		p.app.ui.Focus(d.handler())
 	} else {
-		p.find.open = false
 		p.app.ui.Focus(p.tree)
+	}
+	if closed.commit {
+		p.app.commitClosed(p, closed)
 	}
 }
 
@@ -119,7 +137,7 @@ func (p *project) closeTab(i int) {
 func (p *project) updateTabs() {
 	count := make(map[string]int)
 	for _, d := range p.docs {
-		if d.diff == nil {
+		if d.diff == nil && !d.commit {
 			count[path.Base(d.rel)]++
 		}
 	}
@@ -132,12 +150,15 @@ func (p *project) updateTabs() {
 		if d.diff != nil {
 			name = d.diff.title
 		}
+		if d.commit {
+			name = i18n.T("tab.commit_message")
+		}
 		// An asterisk marks the changes that are not saved.
 		if d.modified() {
 			name += "*"
 		}
 		if d.deleted {
-			name += " (deleted)"
+			name += " (" + i18n.T("tab.deleted") + ")"
 		}
 		p.tabs.Tabs = append(p.tabs.Tabs, name)
 	}
@@ -266,36 +287,14 @@ func (e *editorArea) Draw(c ui.Canvas) {
 	w, h := c.Size()
 	d := e.p.document()
 	if d == nil {
-		(&ui.Label{Text: "Open a file from the explorer.", Secondary: true}).Draw(c)
+		(&ui.Label{Text: i18n.T("project.open_a_file"), Secondary: true}).Draw(c)
 		return
 	}
 	e.p.updateTabs()
 	e.p.tabs.Draw(c.Sub(ui.Rect{W: w, H: 1}))
 	c.Text(0, 1, strings.Repeat("─", w), c.Theme().Dim)
 
-	bar := 0
-	if d.edit != nil {
-		bar = e.p.find.height()
-	}
-	body := max(h-2-bar, 0)
-	// Escape in the text closes the search too.
-	inner := c.Sub(ui.Rect{Y: 2, W: w, H: body})
-	if bar > 0 {
-		inner = inner.WithScope(e)
-	}
-	d.widget().Draw(inner)
-	if bar > 0 {
-		e.p.find.Draw(c.Sub(ui.Rect{Y: 2 + body, W: w, H: bar}))
-	}
-}
-
-// HandleKey closes the search bar.
-func (e *editorArea) HandleKey(k input.Key) bool {
-	if k != (input.Key{Code: input.KeyEscape}) {
-		return false
-	}
-	e.p.find.close()
-	return true
+	d.widget().Draw(c.Sub(ui.Rect{Y: 2, W: w, H: max(h-2, 0)}))
 }
 
 // placeholder stands for a section that is not implemented yet. It can take

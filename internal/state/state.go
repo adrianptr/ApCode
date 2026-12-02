@@ -10,6 +10,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/aptecstudio/apcode/internal/i18n"
 )
 
 // projectDir is the folder of ApCode inside a project.
@@ -21,6 +23,9 @@ type Config struct {
 	AutoSave bool `json:"auto_save"`
 	// SoftWrap breaks long lines in the editor.
 	SoftWrap bool `json:"soft_wrap"`
+	// Language is the code of the language of the interface. It is empty to
+	// follow the language of the system.
+	Language string `json:"language,omitempty"`
 }
 
 func (s Store) configPath() string {
@@ -100,7 +105,7 @@ func projectFile(root, name string) (string, error) {
 	case err != nil:
 		return "", err
 	case !info.IsDir():
-		return "", fmt.Errorf("%s is not a folder", dir)
+		return "", errors.New(i18n.T("app.not_a_folder", dir))
 	}
 	return filepath.Join(dir, name), nil
 }

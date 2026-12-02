@@ -67,18 +67,106 @@ func markdownLine(s string, state State) ([]Span, State) {
 	return spans, 0
 }
 
-var html = &Language{Name: "html", line: htmlLine}
+var html = &Language{Name: "html"}
 
-// The states of HTML.
+func init() { html.line = htmlLine }
+
+// The modes of HTML.
 const (
-	htmlText    State = iota
-	htmlComment       // Inside <!-- -->.
-	htmlTag           // Inside a tag.
-	htmlDouble        // Inside a double quoted attribute.
-	htmlSingle        // Inside a single quoted attribute.
+	htmlText    = iota
+	htmlComment // Inside <!-- -->.
+	htmlTag     // Inside a tag.
+	htmlDouble  // Inside a double quoted attribute.
+	htmlSingle  // Inside a single quoted attribute.
+	htmlRaw     // Inside a script or a style.
+
+	htmlStyleDouble // Inside a double quoted style attribute.
+	htmlStyleSingle // Inside a single quoted style attribute.
 )
 
+// The elements whose content is another language.
+const (
+	otherElement  = iota
+	scriptElement // JavaScript, unless the attributes say otherwise.
+	styleElement
+	jsonElement  // A script that holds JSON.
+	tsElement    // A script written in TypeScript.
+	plainElement // A script of a kind that is not highlighted.
+)
+
+var embedded = map[string]int{"<script": scriptElement, "<style": styleElement}
+
+// closingTag returns the end of the content of an element.
+func closingTag(element int) string {
+	if element == styleElement {
+		return "</style"
+	}
+	return "</script"
+}
+
+// scriptKind returns the element that a script becomes because of the value of
+// one of its attributes. A value that does not change anything gives current.
+func scriptKind(current int, attribute, value string) int {
+	value = strings.ToLower(strings.TrimSpace(value))
+	switch attribute {
+	case "lang":
+		switch value {
+		case "ts", "tsx", "typescript":
+			return tsElement
+		case "json":
+			return jsonElement
+		}
+	case "type":
+		switch {
+		case value == "", value == "module", strings.Contains(value, "javascript"),
+			strings.Contains(value, "ecmascript"):
+		case strings.Contains(value, "json"):
+			return jsonElement
+		case strings.Contains(value, "typescript"):
+			return tsElement
+		default:
+			return plainElement
+		}
+	}
+	return current
+}
+
+// attributeName returns the name of the attribute whose value starts at byte i
+// of s, in lower case, or an empty string.
+func attributeName(s string, i int) string {
+	j := i
+	for j > 0 && s[j-1] == ' ' {
+		j--
+	}
+	if j == 0 || s[j-1] != '=' {
+		return ""
+	}
+	j--
+	for j > 0 && s[j-1] == ' ' {
+		j--
+	}
+	end := j
+	for j > 0 && (s[j-1] == '-' || s[j-1] == ':' || s[j-1] == '_' || isDigitByte(s[j-1])) {
+		j--
+	}
+	return strings.ToLower(s[j:end])
+}
+
+// indexFold is strings.Index ignoring the case of the ASCII mark.
+func indexFold(s, mark string) int {
+	for i := 0; i+len(mark) <= len(s); i++ {
+		if strings.EqualFold(s[i:i+len(mark)], mark) {
+			return i
+		}
+	}
+	return -1
+}
+
+// htmlLine highlights a line of HTML. The state holds the mode, then the kind
+// of element, then the state of the embedded language.
 func htmlLine(s string, state State) ([]Span, State) {
+	mode, element, inner := int(state)&7, int(state)>>3&7, state>>6
+
 	var spans []Span
 	add := func(start, end int, kind Kind) {
 		if end > start {
@@ -98,45 +186,118 @@ func htmlLine(s string, state State) ([]Span, State) {
 
 	i := 0
 	for i < len(s) {
-		switch state {
+		switch mode {
+		case htmlRaw:
+			language := map[int]*Language{
+				scriptElement: javascript, styleElement: css, jsonElement: jsonLanguage,
+				tsElement: typescript,
+			}[element]
+			end := len(s)
+			closing := indexFold(s[i:], closingTag(element))
+			if closing >= 0 {
+				end = i + closing
+			}
+			next := inner
+			if language != nil {
+				var part []Span
+				part, next = language.Line(s[i:end], inner)
+				for _, sp := range part {
+					add(i+sp.Start, i+sp.End, sp.Kind)
+				}
+			}
+			i, inner = end, next
+			if closing >= 0 {
+				mode, element, inner = htmlText, otherElement, 0
+			}
 		case htmlComment:
 			end, found := until(i, "-->")
 			add(i, end, Comment)
 			i = end
 			if found {
-				state = htmlText
+				mode = htmlText
 			}
 		case htmlDouble, htmlSingle:
 			quote := `"`
-			if state == htmlSingle {
+			if mode == htmlSingle {
 				quote = "'"
 			}
 			end, found := until(i, quote)
 			add(i, end, String)
 			i = end
 			if found {
-				state = htmlTag
+				mode = htmlTag
+			}
+		case htmlStyleDouble, htmlStyleSingle:
+			quote := `"`
+			if mode == htmlStyleSingle {
+				quote = "'"
+			}
+			end, found := until(i, quote)
+			if found {
+				end--
+			}
+			part, next := css.Line(s[i:end], inner)
+			for _, sp := range part {
+				add(i+sp.Start, i+sp.End, sp.Kind)
+			}
+			i, inner = end, next
+			if found {
+				add(i, i+1, String)
+				i++
+				mode, inner = htmlTag, 0
 			}
 		case htmlTag:
 			switch s[i] {
 			case '>':
 				add(i, i+1, Keyword)
-				state = htmlText
+				mode = htmlText
+				// A tag closed by itself has no content.
+				if element != otherElement && (i == 0 || s[i-1] != '/') {
+					mode = htmlRaw
+				} else {
+					element = otherElement
+				}
 			case '"', '\'':
-				state = htmlDouble
-				if s[i] == '\'' {
-					state = htmlSingle
+				single := s[i] == '\''
+				name := attributeName(s, i)
+				mode = htmlDouble
+				if single {
+					mode = htmlSingle
+				}
+				switch {
+				case name == "style":
+					mode = htmlStyleDouble
+					if single {
+						mode = htmlStyleSingle
+					}
+					inner = 0
+				case element >= scriptElement && element != styleElement:
+					// The value is read here only if it ends on this line.
+					if n := strings.IndexByte(s[i+1:], s[i]); n >= 0 {
+						element = scriptKind(element, name, s[i+1:i+1+n])
+					}
 				}
 				add(i, i+1, String)
 			case '/':
 				add(i, i+1, Keyword)
+			default:
+				// A value without quotes.
+				if element >= scriptElement && element != styleElement && isName(s[i]) && attributeName(s, i) != "" {
+					end := i
+					for end < len(s) && s[end] != ' ' && s[end] != '>' && s[end] != '"' && s[end] != '\'' {
+						end++
+					}
+					element = scriptKind(element, attributeName(s, i), s[i:end])
+					add(i, end, String)
+					i = end - 1
+				}
 			}
 			i++
 		default:
 			if strings.HasPrefix(s[i:], "<!--") {
 				add(i, i+4, Comment)
 				i += 4
-				state = htmlComment
+				mode = htmlComment
 				continue
 			}
 			if s[i] == '<' && i+1 < len(s) && (isName(s[i+1]) || strings.IndexByte("/!?", s[i+1]) >= 0) {
@@ -145,8 +306,9 @@ func htmlLine(s string, state State) ([]Span, State) {
 					end++
 				}
 				add(i, end, Keyword)
+				element = embedded[strings.ToLower(s[i:end])]
 				i = end
-				state = htmlTag
+				mode = htmlTag
 				continue
 			}
 			if s[i] == '&' {
@@ -159,7 +321,7 @@ func htmlLine(s string, state State) ([]Span, State) {
 			i++
 		}
 	}
-	return spans, state
+	return spans, State(mode) | State(element)<<3 | inner<<6
 }
 
 // diff highlights the differences between two versions of a file.

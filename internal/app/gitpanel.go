@@ -5,46 +5,38 @@ import (
 	"fmt"
 
 	"github.com/aptecstudio/apcode/internal/git"
-	"github.com/aptecstudio/apcode/internal/input"
-	"github.com/aptecstudio/apcode/internal/keymap"
+	"github.com/aptecstudio/apcode/internal/i18n"
 	"github.com/aptecstudio/apcode/internal/ui"
 )
 
-// gitPanel shows the repository of a project: the changes, the commit message,
-// the branches and the history.
+// gitPanel shows the repository of a project: the changes, the branches and
+// the history. Its actions are in the menu of the Operations button, and in
+// the menu of each file.
 type gitPanel struct {
 	p    *project
 	info *git.Info // Nil until read, or when there is no repository.
 	err  error
 
 	files, refs *gitList
-	message     *ui.TextField
-	commit      *ui.Button
-	push        *ui.Button
-	pull        *ui.Button
-	note        string // The last thing that happened.
+	ops         *ui.Button // Opens the menu of the actions on the repository.
+	opsX, opsY  int        // Where the button is on the screen.
+	note        string     // The last thing that happened.
 }
 
 func newGitPanel(p *project) *gitPanel {
 	a := p.app
-	lookup := func(k input.Key) (keymap.Command, bool) {
-		b, ok := a.ui.Keys.Lookup(k)
-		return b.Command, ok
-	}
-	g := &gitPanel{p: p, message: ui.NewTextField("")}
-	g.message.Placeholder = "Commit message"
-	g.message.OnChange = func(string) { g.note = "" }
+	g := &gitPanel{p: p}
+	g.ops = &ui.Button{OnPress: func() { a.operationsMenu(p) }}
 	g.files = &gitList{
-		lookup:   lookup,
-		command:  a.gitCommand,
-		activate: func(r gitRow) { a.openDiff(p, rowDiff(r)) },
-		empty:    "No changes.",
-		hints: []ui.Hint{{Key: "s", Text: "stage"}, {Key: "u", Text: "unstage"},
-			{Key: "d", Text: "diff"}, {Key: "x", Text: "discard"}},
+		activate: func(r gitRow) {
+			x, y := g.files.anchor()
+			a.fileMenu(p, r, x, y)
+		},
+		menu:  func(r gitRow, x, y int) { a.fileMenu(p, r, x, y) },
+		empty: i18n.T("git.no_changes"),
+		hints: []ui.Hint{{Key: "enter", Text: "menu"}},
 	}
 	g.refs = &gitList{
-		lookup:  lookup,
-		command: a.gitCommand,
 		activate: func(r gitRow) {
 			switch r.kind {
 			case commitRow:
@@ -53,17 +45,19 @@ func newGitPanel(p *project) *gitPanel {
 				a.switchDialog(p, r.branch)
 			}
 		},
-		hints: []ui.Hint{{Key: "enter", Text: "open"}, {Key: "b", Text: "new branch"}},
+		hints: []ui.Hint{{Key: "enter", Text: "open"}},
 	}
-	g.commit = &ui.Button{Label: "Commit", OnPress: a.gitCommit}
-	g.push = &ui.Button{Label: "Push", OnPress: a.gitPush}
-	g.pull = &ui.Button{Label: "Pull", OnPress: a.gitPull}
 	return g
+}
+
+// translate writes the label of the button in the current language.
+func (g *gitPanel) translate() {
+	g.ops.Label = i18n.T("git.operations")
 }
 
 // has reports whether h is one of the widgets of the panel.
 func (g *gitPanel) has(h ui.Handler) bool {
-	for _, w := range []ui.Handler{g.files, g.refs, g.message, g.commit, g.push, g.pull} {
+	for _, w := range []ui.Handler{g.files, g.refs, g.ops} {
 		if h == w {
 			return true
 		}
@@ -100,16 +94,16 @@ func (g *gitPanel) set(info *git.Info, err error) {
 			rows = append(rows, list...)
 		}
 	}
-	section("Staged", staged)
-	section("Changes", changes)
-	section("Untracked", untracked)
+	section(i18n.T("git.staged"), staged)
+	section(i18n.T("git.changes"), changes)
+	section(i18n.T("git.untracked"), untracked)
 	g.files.set(rows)
 
-	rows = []gitRow{{kind: headerRow, text: fmt.Sprintf("Branches (%d)", len(info.Branches))}}
+	rows = []gitRow{{kind: headerRow, text: i18n.T("git.branches", len(info.Branches))}}
 	for _, b := range info.Branches {
 		rows = append(rows, gitRow{kind: branchRow, branch: b})
 	}
-	rows = append(rows, gitRow{kind: headerRow, text: "History"})
+	rows = append(rows, gitRow{kind: headerRow, text: i18n.T("git.history")})
 	for _, c := range info.Log {
 		rows = append(rows, gitRow{kind: commitRow, commit: c})
 	}
@@ -118,16 +112,47 @@ func (g *gitPanel) set(info *git.Info, err error) {
 
 func (g *gitPanel) branchName() string {
 	if g.info.Branch == "" {
-		return "(detached)"
+		return i18n.T("git.detached")
 	}
 	return g.info.Branch
 }
 
-func (g *gitPanel) upstreamLine() string {
-	if g.info.Upstream == "" {
-		return "No upstream"
+// stateLines are the two rows below the branch: the upstream and the commits
+// not shared with it, or the operation that is stopped.
+func (g *gitPanel) stateLines() (string, string) {
+	if op := g.info.Operation; op != "" {
+		return i18n.T("git.stopped", operationName(op)), i18n.T("git.stopped_hint")
 	}
-	return fmt.Sprintf("%d to push, %d to pull  %s", g.info.Ahead, g.info.Behind, g.info.Upstream)
+	if g.info.Upstream == "" {
+		return i18n.T("git.no_upstream_name"), ""
+	}
+	return g.info.Upstream, i18n.T("git.counts", g.info.Ahead, g.info.Behind)
+}
+
+// detail returns the whole text of the selected item of a list, which may be
+// cut in the panel.
+func (g *gitPanel) detail(focused ui.Handler) string {
+	var list *gitList
+	switch focused {
+	case ui.Handler(g.files):
+		list = g.files
+	case ui.Handler(g.refs):
+		list = g.refs
+	default:
+		return ""
+	}
+	r, ok := list.current()
+	switch {
+	case !ok:
+		return ""
+	case r.kind == commitRow:
+		return r.commit.Hash + " " + r.commit.Summary
+	case r.kind == branchRow:
+		return r.branch.Name
+	case r.kind == stagedRow && r.entry.From != "":
+		return r.entry.From + " -> " + r.entry.Path
+	}
+	return r.entry.Path
 }
 
 // Draw shows the panel.
@@ -135,7 +160,7 @@ func (g *gitPanel) Draw(c ui.Canvas) {
 	w, h := c.Size()
 	if g.info == nil {
 		// The list takes the focus, so that the panel can be resized.
-		g.files.empty = "Reading the repository..."
+		g.files.empty = i18n.T("git.reading")
 		if g.err != nil {
 			g.files.empty = ""
 		}
@@ -145,46 +170,58 @@ func (g *gitPanel) Draw(c ui.Canvas) {
 		}
 		return
 	}
-	g.files.empty = "No changes."
+	g.files.empty = i18n.T("git.no_changes")
 
-	// A short panel only shows the changes.
-	if h < 10 {
-		g.files.Draw(c)
+	// A short panel only shows the changes and the button. A low one leaves
+	// out the name of the upstream.
+	if h < 9 {
+		if h < 2 {
+			g.files.Draw(c)
+			return
+		}
+		g.files.Draw(c.Sub(ui.Rect{W: w, H: h - 1}))
+		g.drawOperations(c.Sub(ui.Rect{Y: h - 1, W: w, H: 1}))
 		return
 	}
+	header := 3
+	if h < 16 {
+		header = 2
+	}
 
-	x := c.Text(0, 0, "Branch ", c.Base())
-	c.Text(x, 0, g.branchName(), c.Theme().Bright)
-	c.Text(0, 1, g.upstreamLine(), c.Theme().Dim)
+	x := c.Text(0, 0, i18n.T("git.branch")+" ", c.Base())
+	c.Text(x, 0, ui.Ellipsis(g.branchName(), max(w-x, 0)), c.Theme().Bright)
+	first, second := g.stateLines()
+	if header == 3 {
+		c.Text(0, 1, ui.Ellipsis(first, w), c.Theme().Dim)
+	}
+	switch {
+	case header == 3:
+		c.Text(0, 2, ui.Ellipsis(second, w), c.Theme().Dim)
+	case g.info.Operation != "" || second == "":
+		c.Text(0, 1, ui.Ellipsis(first, w), c.Theme().Dim)
+	default:
+		// With one line, the counts say more than the name.
+		c.Text(0, 1, ui.Ellipsis(second, w), c.Theme().Dim)
+	}
 
-	// The header takes two rows, and the message with the buttons three.
-	rest := h - 5
+	// The button takes a row between the lists.
+	rest := h - header - 1
 	refs := rest * 2 / 5
 	files := rest - refs
-	g.files.Draw(c.Sub(ui.Rect{Y: 2, W: w, H: files}))
-
-	y := 2 + files
-	note := g.note
-	if note == "" {
-		note = "Message"
-	}
-	c.Text(0, y, note, c.Theme().Bright)
-	g.message.Draw(c.Sub(ui.Rect{Y: y + 1, W: w, H: 1}).WithScope(g))
-	at := 0
-	for _, b := range []*ui.Button{g.commit, g.push, g.pull} {
-		b.Draw(c.Sub(ui.Rect{X: at, Y: y + 2, W: b.Width(), H: 1}))
-		at += b.Width() + max(min((w-24)/2, 1), 0)
-	}
-	g.refs.Draw(c.Sub(ui.Rect{Y: y + 3, W: w, H: refs}))
+	g.files.Draw(c.Sub(ui.Rect{Y: header, W: w, H: files}))
+	g.drawOperations(c.Sub(ui.Rect{Y: header + files, W: w, H: 1}))
+	g.refs.Draw(c.Sub(ui.Rect{Y: header + files + 1, W: w, H: refs}))
 }
 
-// HandleKey commits with enter in the message field.
-func (g *gitPanel) HandleKey(k input.Key) bool {
-	if k != (input.Key{Code: input.KeyEnter}) {
-		return false
+// drawOperations shows the button of the menu, and the last thing that
+// happened beside it.
+func (g *gitPanel) drawOperations(c ui.Canvas) {
+	w, _ := c.Size()
+	g.opsX, g.opsY = c.Origin()
+	g.ops.Draw(c.Sub(ui.Rect{W: min(g.ops.Width(), w), H: 1}))
+	if x := g.ops.Width() + 1; g.note != "" && x < w {
+		c.Text(x, 0, ui.Ellipsis(g.note, w-x), c.Theme().Bright)
 	}
-	g.p.app.gitCommit()
-	return true
 }
 
 // failure explains why the repository cannot be used.
@@ -195,5 +232,5 @@ func (g *gitPanel) failure() error {
 	case g.err != nil:
 		return g.err
 	}
-	return errors.New("The repository has not been read yet.")
+	return errors.New(i18n.T("git.not_read"))
 }

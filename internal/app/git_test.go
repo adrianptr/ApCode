@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/aptecstudio/apcode/internal/input"
 	"github.com/aptecstudio/apcode/internal/state"
 )
 
@@ -59,6 +60,21 @@ func (h *harness) panel() {
 	h.draw()
 }
 
+// file opens the menu of the selected file and runs the item whose letter is
+// given.
+func (h *harness) file(letter string) {
+	h.t.Helper()
+	h.press("enter", letter)
+}
+
+// operation opens the Operations menu and runs the item whose letter is given.
+func (h *harness) operation(letter string) {
+	h.t.Helper()
+	h.a.ui.Focus(h.a.current().git.ops)
+	h.draw()
+	h.press("enter", letter)
+}
+
 func (h *harness) status() string {
 	h.t.Helper()
 	return gitIn(h.t, h.root, "status", "--porcelain")
@@ -67,6 +83,7 @@ func (h *harness) status() string {
 func TestGitPanelStageAndCommit(t *testing.T) {
 	h := repoHarness(t)
 	h.expect("Branch main", "No upstream", "No changes.", "Branches (1)", "* main", "History", "first")
+	h.reject("Message")
 
 	h.change("README.md", "changed\n")
 	h.change("new.txt", "new\n")
@@ -74,35 +91,73 @@ func TestGitPanelStageAndCommit(t *testing.T) {
 	h.draw()
 	h.expect("Changes (1)", "M  README.md", "Untracked (1)", "?  new.txt")
 
+	// Enter on a file opens its menu.
 	h.panel()
+	h.press("enter")
+	h.expect("Stage", "Diff", "Discard", "Open", "Copy Path", "Show History")
+	h.reject("Unstage")
 	h.press("s")
 	h.expect("Staged (1)")
-	h.press("a")
+	h.operation("s")
 	h.expect("Staged (2)")
 	if got := h.status(); got != "M  README.md\nA  new.txt" {
 		t.Fatalf("status = %q", got)
 	}
+	h.panel()
+	h.press("enter")
+	h.expect("Unstage")
+	h.reject("Discard")
 	h.press("u")
 	h.expect("Staged (1)")
-	h.press("space", "space")
 
-	h.a.gitCommit()
-	h.draw()
-	h.expect("Write a commit message.")
-	h.press("esc")
-
+	// The message is written in a tab, and a dialog confirms.
+	h.operation("c")
 	p := h.a.current()
-	h.a.ui.Focus(p.git.message)
-	h.draw()
+	h.expect("Commit message", "# Changes to be committed:", "M  README.md")
 	h.typeText("second commit")
+	h.press("enter", "enter")
+	h.typeText("with a body")
+	h.press("ctrl+s", "ctrl+w")
+	h.expect("second commit", "with a body", "<Commit>", "< Edit >")
+	h.reject("Changes to be committed")
+
+	// Editing goes back to the same text.
+	h.press("e")
+	h.expect("Commit message", "second commit", "# Changes to be committed:")
+	h.press("ctrl+w")
 	h.press("enter")
 	h.expect("Committed", "second commit")
-	if p.git.message.Text() != "" {
-		t.Error("the message stayed")
+	if p.git.note != "Committed" {
+		t.Errorf("note = %q", p.git.note)
 	}
-	if got := gitIn(t, h.root, "log", "-1", "--pretty=%s"); got != "second commit" {
+	if got := gitIn(t, h.root, "log", "-1", "--pretty=%B"); got != "second commit\n\nwith a body" {
 		t.Errorf("last commit = %q", got)
 	}
+	if len(p.docs) != 0 {
+		t.Errorf("docs = %d", len(p.docs))
+	}
+
+	// An empty message cancels, and so does a tab closed with no changes.
+	h.panel()
+	h.press("enter", "s")
+	h.operation("c")
+	h.expect("Commit message")
+	h.press("ctrl+w")
+	h.reject("<Commit>")
+	if p.git.note != "Commit cancelled" {
+		t.Errorf("note = %q", p.git.note)
+	}
+	if got := gitIn(t, h.root, "log", "--oneline"); strings.Count(got, "\n") != 1 {
+		t.Errorf("log = %q", got)
+	}
+
+	// With nothing staged there is nothing to write.
+	h.panel()
+	h.press("enter", "u")
+	h.a.gitCommit()
+	h.draw()
+	h.expect("Nothing is staged.")
+	h.press("esc")
 }
 
 func TestGitPanelDiff(t *testing.T) {
@@ -110,7 +165,7 @@ func TestGitPanelDiff(t *testing.T) {
 	h.change("README.md", "changed\n")
 	h.a.refresh()
 	h.panel()
-	h.press("d")
+	h.file("d")
 	p := h.a.current()
 	d := p.document()
 	h.expect("README.md (diff)", "-readme", "+changed", "read only")
@@ -126,6 +181,11 @@ func TestGitPanelDiff(t *testing.T) {
 	h.a.refresh()
 	h.draw()
 	h.expect("+again")
+
+	// The history of the file.
+	h.panel()
+	h.file("h")
+	h.expect("README.md (history)", "first")
 
 	// A commit from the history.
 	h.a.ui.Focus(p.git.refs)
@@ -144,7 +204,7 @@ func TestGitPanelDiff(t *testing.T) {
 	}
 	h.a.ui.Focus(p.document().handler())
 	h.draw()
-	h.press("ctrl+w", "ctrl+w", "ctrl+w")
+	h.press("ctrl+w", "ctrl+w", "ctrl+w", "ctrl+w")
 	if len(p.docs) != 0 {
 		t.Errorf("docs = %d", len(p.docs))
 	}
@@ -158,17 +218,20 @@ func TestGitPanelDiscard(t *testing.T) {
 	h.panel()
 
 	// Enter alone cancels.
-	h.press("x")
+	h.file("i")
 	h.expect("Discard the changes of README.md?")
 	h.press("enter")
 	if h.read("README.md") != "changed\n" {
 		t.Fatal("enter must not discard")
 	}
-	h.press("x", "d")
+	h.panel()
+	h.file("i")
+	h.press("d")
 	if h.read("README.md") != "readme\n" {
 		t.Fatal("not restored")
 	}
-	h.press("x")
+	h.panel()
+	h.file("i")
 	h.expect("Delete the untracked file new.txt?")
 	h.press("d")
 	if h.exists("new.txt") || h.status() != "" {
@@ -179,7 +242,7 @@ func TestGitPanelDiscard(t *testing.T) {
 func TestGitPanelBranches(t *testing.T) {
 	h := repoHarness(t)
 	h.panel()
-	h.press("b")
+	h.operation("n")
 	h.typeText("feature")
 	h.press("enter")
 	h.expect("Branch feature", "Branches (2)")
@@ -192,7 +255,7 @@ func TestGitPanelBranches(t *testing.T) {
 	h.press("enter")
 	h.expect("Branch main")
 
-	h.press("b")
+	h.operation("n")
 	h.typeText("a..b")
 	h.press("enter")
 	h.expect("not a valid branch name")
@@ -263,10 +326,23 @@ func TestGitPanelWithoutRepository(t *testing.T) {
 	h.draw()
 	h.expect("not a git")
 	h.panel()
-	h.press("s", "u", "a", "d", "x", "enter")
+	h.press("enter", "esc")
 	h.a.gitCommit()
 	h.draw()
 	h.expect("This folder is not a git repository.")
+}
+
+// TestGitPanelStandardTerminal checks that the panel and its button fit in the
+// usual size of a terminal.
+func TestGitPanelStandardTerminal(t *testing.T) {
+	h := repoHarness(t)
+	h.change("README.md", "changed\n")
+	h.a.refresh()
+	for _, rows := range []int{24, 30, 40} {
+		h.buf.Resize(80, rows)
+		h.draw()
+		h.expect("Branch main", "Changes (1)", "<Operations>", "Branches (1)")
+	}
 }
 
 // TestGitPanelSizes checks that drawing never fails.
@@ -280,4 +356,158 @@ func TestGitPanelSizes(t *testing.T) {
 			h.draw()
 		}
 	}
+}
+
+func TestGitPanelStoppedMerge(t *testing.T) {
+	h := repoHarness(t)
+	gitIn(t, h.root, "switch", "-qc", "side")
+	h.change("README.md", "side\n")
+	gitIn(t, h.root, "commit", "-qam", "side")
+	gitIn(t, h.root, "switch", "-q", "main")
+	h.change("README.md", "main\n")
+	gitIn(t, h.root, "commit", "-qam", "main")
+	merge := func() {
+		t.Helper()
+		if exec.Command("git", "-C", h.root, "merge", "side").Run() == nil {
+			t.Fatal("the merge did not stop")
+		}
+		h.a.refresh()
+		h.draw()
+	}
+
+	merge()
+	h.expect("The merge is stopped.", "Operations", "U  README.md")
+	h.a.ui.Focus(h.a.current().git.ops)
+	h.draw()
+	h.press("enter")
+	h.expect("Continue", "Abort", "Skip", "Commit")
+	h.press("esc")
+
+	h.a.gitContinue()
+	h.draw()
+	h.expect("Error")
+	h.press("esc")
+
+	// Enter alone does not abort.
+	h.a.gitAbort()
+	h.draw()
+	h.press("enter")
+	h.expect("The merge is stopped.")
+	h.a.gitAbort()
+	h.draw()
+	h.press("a")
+	h.expect("Aborted", "No changes.")
+	h.reject("The merge is stopped.")
+
+	merge()
+	h.change("README.md", "both\n")
+	h.panel()
+	h.file("s")
+	h.a.gitContinue()
+	h.draw()
+	h.expect("Continued")
+	if got := gitIn(t, h.root, "log", "-1", "--pretty=%P"); !strings.Contains(got, " ") {
+		t.Errorf("not a merge commit: %q", got)
+	}
+}
+
+func TestGitPanelDetail(t *testing.T) {
+	h := repoHarness(t)
+	name := "a-very-long-name-that-does-not-fit-in-the-panel.txt"
+	h.change(name, "x")
+	h.a.refresh()
+	h.panel()
+	h.expect("...")
+	if !strings.Contains(h.text(), name) {
+		t.Errorf("the whole name is not in the status bar:\n%s", h.text())
+	}
+}
+
+func TestGitMissing(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	h := start(t)
+	h.a.refresh()
+	h.draw()
+	h.expect("Git is not installed.", "README.md")
+
+	h.open("README.md")
+	h.typeText("x")
+	h.press("ctrl+s")
+	if h.read("README.md") != "xreadme\n" {
+		t.Error("the file was not saved")
+	}
+	h.panel()
+	h.press("s", "u", "a", "d", "x", "b", "space", "enter")
+	h.a.gitCommit()
+	h.draw()
+	h.expect("Error", "Git is not installed.")
+}
+
+func TestGitPanelConflictChoices(t *testing.T) {
+	h := repoHarness(t)
+	gitIn(t, h.root, "switch", "-qc", "side")
+	h.change("README.md", "side\n")
+	gitIn(t, h.root, "commit", "-qam", "side")
+	gitIn(t, h.root, "switch", "-q", "main")
+	h.change("README.md", "main\n")
+	gitIn(t, h.root, "commit", "-qam", "main")
+	stop := func(operation string) {
+		t.Helper()
+		if exec.Command("git", "-C", h.root, operation, "side").Run() == nil {
+			t.Fatalf("the %s did not stop", operation)
+		}
+		h.a.refresh()
+		h.panel()
+	}
+
+	// The menu of a conflicted file keeps one of its versions, after saying
+	// where they come from.
+	stop("merge")
+	h.press("enter")
+	h.expect("Keep Mine", "Keep Incoming", "Stage", "Open")
+	h.press("e")
+	h.expect("Resolve Conflict", "Keep the incoming version of README.md?",
+		"Incoming: the branch being merged.")
+	h.press("enter")
+	h.draw()
+	if p := h.a.current(); p.git.note != "Kept the incoming version" {
+		t.Errorf("note = %q", p.git.note)
+	}
+	if got := h.status(); !strings.HasPrefix(got, "M  README.md") {
+		t.Errorf("status %q", got)
+	}
+	if got, _ := os.ReadFile(filepath.Join(h.root, "README.md")); string(got) != "side\n" {
+		t.Errorf("README.md = %q", got)
+	}
+	h.a.gitAbort()
+	h.draw()
+	h.press("a")
+
+	// A merge has nothing to skip. A rebase can be skipped, after asking.
+	stop("rebase")
+	h.operation("k")
+	h.expect("Skip this step of the rebase?")
+	h.press("s")
+	h.draw()
+	if p := h.a.current(); p.git.note != "Skipped" {
+		t.Errorf("note = %q", p.git.note)
+	}
+	if got := h.status(); got != "" {
+		t.Errorf("status %q", got)
+	}
+}
+
+func TestGitPanelRightClick(t *testing.T) {
+	h := repoHarness(t)
+	h.change("README.md", "changed\n")
+	h.a.refresh()
+	h.draw()
+
+	// A right click selects the file and opens its menu where it was.
+	x, y := h.a.current().git.files.x, h.a.current().git.files.y
+	h.a.ui.Handle(input.Mouse{X: x + 6, Y: y + 1, Button: input.ButtonRight, Action: input.Press})
+	h.draw()
+	h.expect("Stage", "Copy Path", "Show History")
+	h.press("esc")
+	h.reject("Copy Path")
 }

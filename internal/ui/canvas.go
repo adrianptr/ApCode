@@ -95,6 +95,12 @@ func (c Canvas) Size() (w, h int) {
 	return c.area.W, c.area.H
 }
 
+// Origin returns the position of the top left corner of the canvas on the
+// screen.
+func (c Canvas) Origin() (x, y int) {
+	return c.area.X, c.area.Y
+}
+
 // Bounds returns the canvas as a rectangle at the origin.
 func (c Canvas) Bounds() Rect {
 	return Rect{W: c.area.W, H: c.area.H}

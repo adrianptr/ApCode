@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/aptecstudio/apcode/internal/app"
+	"github.com/aptecstudio/apcode/internal/i18n"
 	"github.com/aptecstudio/apcode/internal/state"
 	"github.com/aptecstudio/apcode/internal/version"
 )
@@ -33,6 +34,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	showVersion := fs.Bool("version", false, "print the version and exit")
+	lang := fs.String("lang", "", "language code for this run, such as it (the language pack must be installed)")
 	if err := fs.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
@@ -45,19 +47,29 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 
-	if err := start(fs.Args()); err != nil {
+	if err := start(fs.Args(), *lang); err != nil {
 		fmt.Fprintln(stderr, "apcode:", err)
 		return 1
 	}
 	return 0
 }
 
-// start opens the workspace with the given folders, or the current one.
-func start(paths []string) error {
+// start opens the workspace with the given folders, or the current one. The
+// language is the one asked for, or else the one of the settings, or else the
+// one of the system.
+func start(paths []string, lang string) error {
 	store, err := state.Default()
 	if err != nil {
 		return err
 	}
+	// A problem with the settings is reported by the program, which reads them
+	// again. A language asked for that is not installed stops here.
+	config, _ := store.Config()
+	pack, err := i18n.Choose(i18n.Dir(store.Dir), lang, config.Language)
+	if err != nil && lang != "" {
+		return err
+	}
+	i18n.Set(pack)
 	if len(paths) == 0 {
 		paths = []string{"."}
 	}

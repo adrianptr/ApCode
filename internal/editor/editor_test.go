@@ -2,8 +2,10 @@ package editor
 
 import (
 	"math/rand"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aptecstudio/apcode/internal/input"
 	"github.com/aptecstudio/apcode/internal/keymap"
@@ -270,12 +272,19 @@ func TestIndentation(t *testing.T) {
 
 func TestSearch(t *testing.T) {
 	s := newHarness(t, "Ab ab\nxx\nab AB", 30, 6)
+	ab := Search{Pattern: "ab"}
 	find := func(backwards bool, line, column int) {
 		t.Helper()
-		if !s.e.Find("ab", false, backwards) {
-			t.Fatal("not found")
+		if ok, err := s.e.Find(ab, backwards); !ok || err != nil {
+			t.Fatal("not found", err)
 		}
 		s.at(line, column)
+	}
+	count := func(q Search, want int) {
+		t.Helper()
+		if n, err := s.e.Count(q); n != want || err != nil {
+			t.Errorf("Count(%+v) = %d, %v, want %d", q, n, err, want)
+		}
 	}
 
 	find(false, 1, 3)
@@ -285,28 +294,128 @@ func TestSearch(t *testing.T) {
 	find(false, 1, 3) // Around the end.
 	find(true, 3, 6)
 	find(true, 3, 3)
-	if s.e.Count("ab", false) != 4 || s.e.Count("ab", true) != 2 || s.e.Count("zz", false) != 0 {
-		t.Error("wrong count")
-	}
-	if s.e.Find("zz", false, false) {
+	count(ab, 4)
+	count(Search{Pattern: "ab", MatchCase: true}, 2)
+	count(Search{Pattern: "zz"}, 0)
+	if ok, _ := s.e.Find(Search{Pattern: "zz"}, false); ok {
 		t.Error("found a missing text")
 	}
 
 	s.e.GoTo(1, 1)
-	if s.e.Replace("ab", "z", false) {
+	if ok, _ := s.e.Replace(ab, "z"); ok {
 		t.Error("nothing is selected yet")
 	}
-	if !s.e.Replace("ab", "z", false) {
+	if ok, _ := s.e.Replace(ab, "z"); !ok {
 		t.Error("the selected match was not replaced")
 	}
 	s.text("z ab\nxx\nab AB")
 
-	if n := s.e.ReplaceAll("ab", "abab", false); n != 3 {
+	if n, _ := s.e.ReplaceAll(ab, "abab"); n != 3 {
 		t.Errorf("replaced %d", n)
 	}
 	s.text("z abab\nxx\nabab abab")
 	s.press("ctrl+z")
 	s.text("z ab\nxx\nab AB")
+}
+
+func TestRegexpSearch(t *testing.T) {
+	s := newHarness(t, "a=1\nb=22\n\nC=x", 30, 6)
+	pair := Search{Pattern: `^(\w+)=(\d+)$`, Regexp: true}
+
+	if n, err := s.e.Count(pair); n != 2 || err != nil {
+		t.Fatalf("Count = %d, %v", n, err)
+	}
+	if n, _ := s.e.Count(Search{Pattern: "c", Regexp: true}); n != 1 {
+		t.Error("the case must be ignored")
+	}
+	if n, _ := s.e.Count(Search{Pattern: "x*", Regexp: true, MatchCase: true}); n != 1 {
+		t.Error("empty matches must be ignored")
+	}
+	s.e.Find(pair, false)
+	if ok, _ := s.e.Replace(pair, "$2:${1}"); !ok {
+		t.Fatal("not replaced")
+	}
+	s.text("1:a\nb=22\n\nC=x")
+	if n, _ := s.e.ReplaceAll(pair, "$2:$1"); n != 1 {
+		t.Errorf("replaced %d", n)
+	}
+	s.text("1:a\n22:b\n\nC=x")
+
+	bad := Search{Pattern: "(", Regexp: true}
+	if _, err := s.e.Find(bad, false); err != ErrExpression {
+		t.Errorf("Find = %v", err)
+	}
+	if _, err := s.e.ReplaceAll(bad, ""); err != ErrExpression {
+		t.Errorf("ReplaceAll = %v", err)
+	}
+}
+
+func TestMultipleClicks(t *testing.T) {
+	at := time.Unix(0, 0)
+	defer func() { now = time.Now }()
+	now = func() time.Time { return at }
+
+	s := newHarness(t, "one two_2.three\nnext", 30, 5)
+	click := func(x int, after time.Duration, want string) {
+		t.Helper()
+		at = at.Add(after)
+		s.mouse(5+x, 0, input.Press, 0)
+		s.mouse(5+x, 0, input.Release, 0)
+		if got := s.e.Selected(); got != want {
+			t.Errorf("selected %q, want %q", got, want)
+		}
+	}
+	click(6, time.Second, "")
+	click(6, 100*time.Millisecond, "two_2")
+	click(6, 100*time.Millisecond, "one two_2.three\n")
+	click(6, 100*time.Millisecond, "")
+	click(9, time.Second, "")
+	click(9, 100*time.Millisecond, ".")
+	// Too late for a double click.
+	click(1, time.Second, "")
+	click(1, time.Second, "")
+}
+
+// TestPlainLayout checks that the short cut for ASCII agrees with the rest.
+func TestPlainLayout(t *testing.T) {
+	text := strings.Repeat("abcdefghij", 300)
+	l := newLayout(text, 4)
+	if l.count != len(text) || l.width != len(text) || len(l.marks) != 3 {
+		t.Fatalf("layout %d %d %d", l.count, l.width, len(l.marks))
+	}
+	if g := l.at(2500); g.start != 2500 || g.col != 2500 || g.text != "a" {
+		t.Errorf("at = %+v", g)
+	}
+	if rows := l.wrap(1000); !slices.Equal(rows, []int{0, 1000, 2000}) {
+		t.Errorf("rows = %v", rows)
+	}
+	if rows := newLayout("", 4).wrap(10); !slices.Equal(rows, []int{0}) {
+		t.Errorf("rows of an empty line = %v", rows)
+	}
+}
+
+// TestLongLine checks the layout of a line longer than a chunk.
+func TestLongLine(t *testing.T) {
+	line := strings.Repeat("ab漢\te\u0301 ", 2000)
+	l := newLayout(line, 4)
+
+	col, at := 0, 0
+	for i := range l.count {
+		g := l.at(i)
+		if g.col != col || g.start != at || l.indexAtByte(g.start) != i || l.indexAtColumn(g.col) != i {
+			t.Fatalf("character %d: %+v, expected byte %d, column %d", i, g, at, col)
+		}
+		col, at = col+g.width, g.end
+	}
+	if col != l.width || at != len(line) || l.indexAtByte(at) != l.count || l.indexAtColumn(col+9) != l.count {
+		t.Errorf("end: column %d of %d, byte %d of %d", col, l.width, at, len(line))
+	}
+
+	s := newHarness(t, line, 40, 3)
+	s.press("end")
+	s.at(1, 2000*7+1)
+	s.press("left", "left", "left", "home")
+	s.at(1, 1)
 }
 
 func TestScrolling(t *testing.T) {
@@ -451,5 +560,106 @@ func BenchmarkDrawLargeFile(b *testing.B) {
 	for b.Loop() {
 		e.Insert("x")
 		u.Draw(buf)
+	}
+}
+
+func TestVeryLongLineWrapped(t *testing.T) {
+	text := "short\n" + strings.Repeat("0123456789", longLine/10+1) + "\nlast"
+	s := newHarness(t, text, 15, 5)
+	if s.e.Wrap {
+		t.Fatal("Wrap is set")
+	}
+	s.draw()
+
+	// Only the line that is too long is wrapped, even without Wrap.
+	if rows := len(s.e.rows(0)); rows != 1 {
+		t.Errorf("short line: %d rows", rows)
+	}
+	if rows := len(s.e.rows(1)); rows < 1000 {
+		t.Errorf("long line: %d rows", rows)
+	}
+	if s.e.OnLongLine() {
+		t.Error("the cursor is on the short line")
+	}
+	s.press("down")
+	if !s.e.OnLongLine() {
+		t.Error("the cursor is on the long line")
+	}
+	s.draw()
+	if got := s.rows()[1]; got != "  2  012345678" {
+		t.Errorf("first row of the long line = %q", got)
+	}
+	// Down moves by one screen row, inside the long line.
+	s.press("down")
+	if !s.e.OnLongLine() {
+		t.Error("the cursor left the long line")
+	}
+	s.e.moveTo(s.e.buf.Len(), false)
+	if s.e.OnLongLine() {
+		t.Error("the cursor is on the last line")
+	}
+}
+
+func TestSearchWholeWords(t *testing.T) {
+	s := newHarness(t, "cat concat cat_x cat.\n_cat Cat", 30, 4)
+	count := func(q Search, want int) {
+		t.Helper()
+		if n, err := s.e.Count(q); n != want || err != nil {
+			t.Errorf("Count(%+v) = %d, %v, want %d", q, n, err, want)
+		}
+	}
+	count(Search{Pattern: "cat"}, 6)
+	count(Search{Pattern: "cat", WholeWord: true}, 3)
+	count(Search{Pattern: "cat", WholeWord: true, MatchCase: true}, 2)
+	count(Search{Pattern: "cat", WholeWord: true, Regexp: true}, 3)
+	// A side that is not a word character has no limit.
+	count(Search{Pattern: "cat.", WholeWord: true}, 1)
+	count(Search{Pattern: ".", WholeWord: true}, 1)
+	// The replacement keeps the longer words.
+	if n, _ := s.e.ReplaceAll(Search{Pattern: "cat", WholeWord: true}, "dog"); n != 3 {
+		t.Errorf("replaced %d", n)
+	}
+	s.text("dog concat cat_x dog.\n_cat dog")
+}
+
+func TestSearchAcrossLines(t *testing.T) {
+	s := newHarness(t, "one\ntwo\nthree\ntwo\nfour", 30, 6)
+	lines := Search{Pattern: "one\ntwo"}
+	if ok, err := s.e.Find(lines, false); !ok || err != nil {
+		t.Fatal("not found", err)
+	}
+	if got := s.e.Selected(); got != "one\ntwo" {
+		t.Errorf("selected %q", got)
+	}
+	if ok, _ := s.e.Replace(lines, "1+2"); !ok {
+		t.Error("the match was not replaced")
+	}
+	s.text("1+2\nthree\ntwo\nfour")
+
+	// In an expression, ^ and $ are the limits of the lines, and \s skips
+	// line breaks.
+	pairs := Search{Pattern: `^three\s+two$`, Regexp: true}
+	if n, _ := s.e.Count(pairs); n != 1 {
+		t.Errorf("Count = %d", n)
+	}
+	if n, _ := s.e.ReplaceAll(Search{Pattern: `(\w+)\n(\w+)`, Regexp: true}, "$2 $1"); n != 2 {
+		t.Errorf("replaced %d", n)
+	}
+	s.text("1+three 2\nfour two")
+	if n, _ := s.e.ReplaceAll(Search{Pattern: " "}, "\n"); n != 2 {
+		t.Errorf("replaced %d", n)
+	}
+	s.text("1+three\n2\nfour\ntwo")
+}
+
+func TestVeryLongLineCountsCharacters(t *testing.T) {
+	// Each character takes three bytes: the limit is on the characters.
+	text := strings.Repeat("漢", longLine) + "\n" + strings.Repeat("漢", longLine+1) + "\n" +
+		strings.Repeat("a", longLine) + "\n" + strings.Repeat("a", longLine+1)
+	s := newHarness(t, text, 15, 5)
+	for line, want := range []bool{false, true, false, true} {
+		if got := s.e.isLong(line); got != want {
+			t.Errorf("line %d: isLong = %t, want %t", line, got, want)
+		}
 	}
 }

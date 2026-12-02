@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/aptecstudio/apcode/internal/i18n"
 	"github.com/aptecstudio/apcode/internal/state"
 	"github.com/aptecstudio/apcode/internal/textfile"
 	"github.com/aptecstudio/apcode/internal/ui"
@@ -33,6 +34,11 @@ func (d *document) syncDraft(force bool) {
 	if d.draft.held {
 		return
 	}
+	// The message of a commit is never recovered.
+	if d.commit {
+		d.dropDraft()
+		return
+	}
 	if !d.modified() || d.draft.path != "" && d.draft.path != d.path {
 		d.dropDraft()
 	}
@@ -55,7 +61,7 @@ func (d *document) syncDraft(force bool) {
 		// The same failure is reported only once.
 		if !d.app.draftFailed {
 			d.app.draftFailed = true
-			d.app.report(fmt.Errorf("Drafts cannot be written: %w", err))
+			d.app.report(fmt.Errorf("%s: %w", i18n.T("drafts.cannot_write"), err))
 		}
 		return
 	}
@@ -88,7 +94,7 @@ func (a *App) syncDrafts(force bool) {
 func (a *App) offerDrafts(p *project) {
 	drafts, err := a.store.Drafts(p.root)
 	if err != nil {
-		a.report(fmt.Errorf("Some drafts cannot be read: %w", err))
+		a.report(fmt.Errorf("%s: %w", i18n.T("drafts.cannot_read"), err))
 	}
 	for _, draft := range drafts {
 		a.offerDraft(p, draft)
@@ -111,7 +117,7 @@ func (a *App) offerDraft(p *project, draft state.Draft) {
 		return
 	case readErr != nil && !missing:
 		// The draft is kept until the file can be read again.
-		a.report(fmt.Errorf("%s has unsaved changes in a draft, but cannot be opened: %w", rel, readErr))
+		a.report(fmt.Errorf("%s: %w", i18n.T("drafts.cannot_open", rel), readErr))
 		return
 	}
 
@@ -124,11 +130,10 @@ func (a *App) offerDraft(p *project, draft state.Draft) {
 	d := p.docs[i]
 	d.draft.held = true
 
-	dialog := a.ui.Message("Recover Changes",
-		fmt.Sprintf("%s has unsaved changes from %s.\n\nRecover them? The file on disk is not changed until you save.",
-			rel, draft.Time.Format("2006-01-02 15:04")),
-		&ui.Button{Label: "Recover", OnPress: func() { a.recover(p, d, draft) }},
-		&ui.Button{Label: "Discard", OnPress: func() {
+	dialog := a.ui.Message(i18n.T("drafts.recover_title"),
+		i18n.T("drafts.recover_text", rel, draft.Time.Format("2006-01-02 15:04")),
+		&ui.Button{Label: i18n.T("drafts.recover"), OnPress: func() { a.recover(p, d, draft) }},
+		&ui.Button{Label: i18n.T("button.discard"), OnPress: func() {
 			d.draft.held = false
 			a.removeDraft(draft.Path)
 			if d.edit == nil {

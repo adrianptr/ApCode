@@ -55,6 +55,12 @@ func TestLanguages(t *testing.T) {
 		{"a.toml", "[a.b]\nkey = 1 # c", "k{[a.b]}\nk{key }= n{1} c{# c}"},
 		{"a.ini", "; c\n[s]\nk=v", "c{; c}\nk{[s]}\nk{k}=v"},
 		{"a.md", "# T\n- `a` **b**\n```\ncode\n```\ntext", "k{# T}\nn{-} s{`a`} k{**b**}\ns{```}\ns{code}\ns{```}\ntext"},
+		{"b.html", "<script>var a = 1; /*\n*/ \"x\"</SCRIPT><p>var</p>", "k{<script}k{>}k{var} a = n{1}; c{/*}\nc{*/} s{\"x\"}k{</SCRIPT}k{>}k{<p}k{>}vark{</p}k{>}"},
+		{"c.html", "<style type='a'>\n.a { color: red }\n</style><script/>if", "k{<style} type=s{'}s{a'}k{>}\n.a { k{color}: red }\nk{</style}k{>}k{<script}k{/}k{>}if"},
+		{"d.html", "<script type=\"application/json\">{\"a\": 1}</script>", "k{<script} type=s{\"}s{application/json\"}k{>}{s{\"a\"}: n{1}}k{</script}k{>}"},
+		{"e.html", "<script lang=ts>let a: number</script>", "k{<script} lang=s{ts}k{>}k{let} a: k{number}k{</script}k{>}"},
+		{"f.html", "<script type=\"module\">if</script><script type=\"text/template\">if</script>", "k{<script} type=s{\"}s{module\"}k{>}k{if}k{</script}k{>}k{<script} type=s{\"}s{text/template\"}k{>}ifk{</script}k{>}"},
+		{"g.html", "<p style=\"color: red;\n margin-top: 2px\" id='a'>", "k{<p} style=s{\"}k{color}: red;\n k{margin-top}: n{2px}s{\"} id=s{'}s{a'}k{>}"},
 		{"a.html", "<p class=\"a\nb\">x &amp; <!-- c\n--></p>", "k{<p} class=s{\"}s{a}\ns{b\"}k{>}x n{&amp;} c{<!--}c{ c}\nc{-->}k{</p}k{>}"},
 	}
 	for _, tt := range tests {
@@ -86,6 +92,7 @@ func TestForFile(t *testing.T) {
 func FuzzLanguages(f *testing.F) {
 	f.Add("a \"b\\", 1)
 	f.Add("<a b='<!--&x;", 2)
+	f.Add("<script>/*</style></script><style>", 45)
 	f.Add("```'''\"\"\"/*[a]=\\é", 3)
 	languages := []*Language{}
 	seen := map[*Language]bool{}
@@ -97,7 +104,7 @@ func FuzzLanguages(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, line string, state int) {
 		for _, l := range languages {
-			first, next := l.Line(line, State(state%5))
+			first, next := l.Line(line, State(state%200))
 			second, _ := l.Line(line, next)
 			for _, spans := range [][]Span{first, second} {
 				at := 0

@@ -2,9 +2,9 @@ package editor
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
-	"strings"
-	"unicode"
+	"time"
 	"unicode/utf8"
 
 	"github.com/aptecstudio/apcode/internal/input"
@@ -12,7 +12,6 @@ import (
 	"github.com/aptecstudio/apcode/internal/screen"
 	"github.com/aptecstudio/apcode/internal/syntax"
 	"github.com/aptecstudio/apcode/internal/ui"
-	"github.com/aptecstudio/apcode/internal/width"
 )
 
 const (
@@ -20,15 +19,12 @@ const (
 	maxHighlight     = 2 << 20
 	maxHighlightLine = 10000
 
+	// longLine is the length of a line, in characters, from which it is always
+	// wrapped on the screen.
+	longLine = 10000
+
 	maxCached = 256
 )
-
-// glyph is a character of a line as shown on the screen.
-type glyph struct {
-	start, end int // The bytes in the line.
-	col, width int // The columns, counted from the start of the line.
-	text       string
-}
 
 // view is what the editor shows.
 type view struct {
@@ -38,9 +34,13 @@ type view struct {
 	height      int
 	gutter      int
 	follow      bool // Whether the cursor must be made visible.
-	cache       map[int][]glyph
+	cache       map[int]*lineLayout
 	states      []syntax.State // The state at the start of each line.
 	cachedWidth int
+
+	clicks         int // How many followed each other.
+	clickX, clickY int
+	clickTime      time.Time
 }
 
 func (v *view) reset() {
@@ -55,88 +55,63 @@ func (v *view) changed(line int) {
 	}
 }
 
-// combines reports whether r is drawn together with the character before it.
-func combines(r rune) bool {
-	return r != '\t' && !unicode.IsControl(r) && width.Rune(r) == 0
-}
-
-// layout places the characters of a line on columns.
-func layout(line string, tabWidth int) []glyph {
-	glyphs := make([]glyph, 0, len(line))
-	col := 0
-	for i := 0; i < len(line); {
-		r, n := utf8.DecodeRuneInString(line[i:])
-		g := glyph{start: i, end: clusterEnd(line, i), col: col}
-		switch {
-		case r == '\t':
-			g.width = tabWidth - col%tabWidth
-			g.text = strings.Repeat(" ", g.width)
-		case r == '\r':
-			// The end of a line in a file with mixed endings.
-			g.width, g.text = 1, "␍"
-		case unicode.IsControl(r) || combines(r):
-			g.width, g.text = 1, string(unicode.ReplacementChar)
-		default:
-			g.width, g.text = width.Rune(r), line[i:g.end]
-			g.end = max(g.end, i+n)
-		}
-		glyphs = append(glyphs, g)
-		col += g.width
-		i = g.end
-	}
-	return glyphs
-}
-
-// columns returns the width of a text on the screen.
-func columns(text string, tabWidth int) int {
-	g := layout(text, tabWidth)
-	if len(g) == 0 {
-		return 0
-	}
-	return g[len(g)-1].col + g[len(g)-1].width
-}
-
-func (e *Editor) glyphs(line int) []glyph {
-	if g, ok := e.view.cache[line]; ok {
-		return g
+func (e *Editor) glyphs(line int) *lineLayout {
+	if l, ok := e.view.cache[line]; ok {
+		return l
 	}
 	if e.view.cache == nil || len(e.view.cache) >= maxCached {
-		e.view.cache = make(map[int][]glyph)
+		e.view.cache = make(map[int]*lineLayout)
 	}
-	g := layout(e.buf.Line(line), e.TabWidth)
-	e.view.cache[line] = g
-	return g
+	l := newLayout(e.buf.Line(line), e.TabWidth)
+	e.view.cache[line] = l
+	return l
 }
 
-// rows returns the index of the first glyph of every screen row of a line.
-func (e *Editor) rows(line int) []int {
-	starts := []int{0}
-	if !e.Wrap {
-		return starts
-	}
-	// One column is left for the cursor at the end of a row.
-	limit := max(e.view.width-1, 2)
-	from := 0
-	glyphs := e.glyphs(line)
-	for i, g := range glyphs {
-		if g.col+g.width-from > limit && i > starts[len(starts)-1] {
-			starts = append(starts, i)
-			from = g.col
-		}
-	}
-	return starts
-}
+// unwrapped is the only row of a line that is not wrapped.
+var unwrapped = []int{0}
 
-// column returns the column of the glyph at index i, or of the end of line.
-func column(glyphs []glyph, i int) int {
+// isLong reports whether a line is too long to be shown on one row. Its length
+// is counted in characters. The bytes tell the answer for most lines, because
+// a character takes between one and four of them.
+func (e *Editor) isLong(line int) bool {
+	n := e.buf.LineEnd(line) - e.buf.LineStart(line)
 	switch {
-	case i < len(glyphs):
-		return glyphs[i].col
-	case len(glyphs) == 0:
+	case n <= longLine:
+		return false
+	case n > longLine*utf8.UTFMax:
+		return true
+	}
+	return utf8.RuneCountInString(e.buf.Line(line)) > longLine
+}
+
+// wrapped reports whether a line is broken in rows on the screen: all of them
+// are when Wrap is set, and the very long ones always are.
+func (e *Editor) wrapped(line int) bool {
+	return e.Wrap || e.isLong(line)
+}
+
+// leftOf returns the first column shown of a line, which is zero for the lines
+// that are wrapped.
+func (e *Editor) leftOf(line int) int {
+	if e.wrapped(line) {
 		return 0
 	}
-	last := glyphs[len(glyphs)-1]
-	return last.col + last.width
+	return e.view.left
+}
+
+// OnLongLine reports whether the cursor is on a line that is wrapped because
+// of its length, even if Wrap is not set.
+func (e *Editor) OnLongLine() bool {
+	return e.isLong(e.buf.LineOf(e.cursor))
+}
+
+// rows returns the index of the first character of every screen row of a line.
+func (e *Editor) rows(line int) []int {
+	if !e.wrapped(line) {
+		return unwrapped
+	}
+	// One column is left for the cursor at the end of a row.
+	return e.glyphs(line).wrap(max(e.view.width-1, 2))
 }
 
 // locate returns the line, the wrapped row, the glyph and the column inside
@@ -145,20 +120,13 @@ func (e *Editor) locate(offset int) (line, row, index, x int) {
 	line = e.buf.LineOf(offset)
 	at := offset - e.buf.LineStart(line)
 	glyphs := e.glyphs(line)
-	index = len(glyphs)
-	for i, g := range glyphs {
-		if at < g.end {
-			index = i
-			break
-		}
-	}
+	index = glyphs.indexAtByte(at)
 	starts := e.rows(line)
-	for i, s := range starts {
-		if index >= s {
-			row = i
-		}
+	row, found := slices.BinarySearch(starts, index)
+	if !found {
+		row--
 	}
-	x = column(glyphs, index) - column(glyphs, starts[row])
+	x = glyphs.column(index) - glyphs.column(starts[row])
 	return line, row, index, x
 }
 
@@ -167,18 +135,15 @@ func (e *Editor) offsetAt(line, row, x int) int {
 	glyphs := e.glyphs(line)
 	starts := e.rows(line)
 	row = max(min(row, len(starts)-1), 0)
-	end := len(glyphs)
+	end := glyphs.count
 	if row+1 < len(starts) {
 		// The last character of a wrapped row, not the first of the next.
 		end = starts[row+1] - 1
 	}
-	i := starts[row]
-	base := column(glyphs, i)
-	for i < end && column(glyphs, i+1)-base <= x {
-		i++
-	}
-	if i < len(glyphs) {
-		return e.buf.LineStart(line) + glyphs[i].start
+	first := starts[row]
+	i := max(min(glyphs.indexAtColumn(glyphs.column(first)+x), end), first)
+	if i < glyphs.count {
+		return e.buf.LineStart(line) + glyphs.at(i).start
 	}
 	return e.buf.LineEnd(line)
 }
@@ -255,7 +220,7 @@ func (e *Editor) show() {
 	}
 
 	switch {
-	case e.Wrap:
+	case e.wrapped(line):
 		v.left = 0
 	case x < v.left:
 		v.left = x
@@ -287,6 +252,9 @@ func (e *Editor) Draw(c ui.Canvas) {
 	focused := c.Interactive(e)
 	v := &e.view
 	v.gutter = max(len(strconv.Itoa(e.buf.Lines())), 3) + 2
+	if e.Plain {
+		v.gutter = 0
+	}
 	v.width, v.height = max(w-v.gutter, 1), max(h, 1)
 	if v.width != v.cachedWidth {
 		v.cachedWidth = v.width
@@ -300,6 +268,9 @@ func (e *Editor) Draw(c ui.Canvas) {
 	}
 
 	th := c.Theme()
+	if e.Plain {
+		c.Clear(th.Input)
+	}
 	text := c.Sub(ui.Rect{X: v.gutter, W: v.width, H: h})
 	start, end, selected := e.Selection()
 	cursorLine, cursorRow, _, cursorX := e.locate(e.cursor)
@@ -315,30 +286,38 @@ func (e *Editor) Draw(c ui.Canvas) {
 		glyphs := e.glyphs(line)
 		starts := e.rows(line)
 		if spansOf != line {
-			spans, spansOf = e.spans(line, e.buf.Line(line)), line
+			spans, spansOf = e.spans(line, glyphs.text), line
 		}
 
 		back := th.Screen
+		if e.Plain {
+			back = th.Input
+		}
 		number := th.LineNumber
-		if line == cursorLine {
+		if line == cursorLine && !e.Plain {
 			back = th.CurrentLine
 			number.Fg = th.Bright.Fg
 			c.Fill(ui.Rect{Y: y, W: w, H: 1}, back)
 			number.Bg = back.Bg
 		}
-		if row == 0 {
+		if row == 0 && !e.Plain {
 			c.Text(0, y, fmt.Sprintf("%*d", v.gutter-2, line+1), number)
 		}
 
 		i := starts[row]
-		last := len(glyphs)
+		last := glyphs.count
 		if row+1 < len(starts) {
 			last = starts[row+1]
 		}
-		origin := column(glyphs, i) + v.left
+		left := e.leftOf(line)
+		origin := glyphs.column(i) + left
 		span := 0
+		// The characters on the left of the view are skipped.
+		if left > 0 {
+			i = max(i, glyphs.indexAtColumn(origin))
+		}
 		for ; i < last; i++ {
-			g := glyphs[i]
+			g := glyphs.at(i)
 			x := g.col - origin
 			if x >= v.width {
 				break
@@ -376,11 +355,11 @@ func (e *Editor) Draw(c ui.Canvas) {
 		// A selected line break is shown as one cell.
 		if lineEnd := e.buf.LineEnd(line); selected && row+1 == len(starts) &&
 			start <= lineEnd && end > lineEnd {
-			text.Text(column(glyphs, len(glyphs))-origin, y, " ", th.Selection)
+			text.Text(glyphs.width-origin, y, " ", th.Selection)
 		}
 
 		if focused && line == cursorLine && row == cursorRow {
-			text.SetCursor(cursorX-v.left, y)
+			text.SetCursor(cursorX-left, y)
 		}
 		if row+1 < len(starts) {
 			row++
@@ -388,6 +367,74 @@ func (e *Editor) Draw(c ui.Canvas) {
 			line, row = line+1, 0
 		}
 	}
+	if e.Plain && e.buf.Len() == 0 {
+		hint := th.Input
+		if hint.Bg != th.Dim.Fg {
+			hint.Fg = th.Dim.Fg
+		}
+		text.Text(0, 0, e.Placeholder, hint)
+	}
+}
+
+// doubleClick is the longest time between the clicks of a double click.
+const doubleClick = 400 * time.Millisecond
+
+// now gives the time of the clicks. Tests replace it.
+var now = time.Now
+
+// click counts the clicks on the same cell that follow each other closely.
+func (e *Editor) click(m input.Mouse) int {
+	at := now()
+	v := &e.view
+	if v.clicks > 0 && v.clicks < 3 && m.X == v.clickX && m.Y == v.clickY &&
+		at.Sub(v.clickTime) <= doubleClick && m.Mod == 0 {
+		v.clicks++
+	} else {
+		v.clicks = 1
+	}
+	v.clickX, v.clickY, v.clickTime = m.X, m.Y, at
+	return v.clicks
+}
+
+// selectWord selects the word, or the group of similar characters, around
+// offset.
+func (e *Editor) selectWord(offset int) {
+	l := e.buf.LineOf(offset)
+	start := e.buf.LineStart(l)
+	line := e.buf.Line(l)
+	if line == "" {
+		return
+	}
+	at := min(offset-start, len(line)-1)
+	for at > 0 && !utf8.RuneStart(line[at]) {
+		at--
+	}
+	r, _ := utf8.DecodeRuneInString(line[at:])
+	kind := class(r)
+	from, to := at, at
+	for from > 0 {
+		r, n := utf8.DecodeLastRuneInString(line[:from])
+		if class(r) != kind {
+			break
+		}
+		from -= n
+	}
+	for to < len(line) {
+		r, n := utf8.DecodeRuneInString(line[to:])
+		if class(r) != kind {
+			break
+		}
+		to += n
+	}
+	e.moveTo(start+from, false)
+	e.moveTo(start+to, true)
+}
+
+// selectLine selects the line around offset, with its line break.
+func (e *Editor) selectLine(offset int) {
+	l := e.buf.LineOf(offset)
+	e.moveTo(e.buf.LineStart(l), false)
+	e.moveTo(e.buf.LineStart(l+1), true)
 }
 
 // pointed returns the offset under the mouse.
@@ -397,7 +444,7 @@ func (e *Editor) pointed(x, y int) int {
 	if left > 0 {
 		return e.buf.Len()
 	}
-	return e.offsetAt(line, row, max(x-v.gutter, 0)+v.left)
+	return e.offsetAt(line, row, max(x-v.gutter, 0)+e.leftOf(line))
 }
 
 func (e *Editor) handleMouse(m input.Mouse) bool {
@@ -415,10 +462,17 @@ func (e *Editor) handleMouse(m input.Mouse) bool {
 	case m.Action == input.Press && m.X < e.view.gutter:
 		e.moveTo(e.pointed(e.view.gutter, m.Y), m.Mod&input.Shift != 0)
 	case m.Action == input.Press:
-		e.moveTo(e.pointed(m.X, m.Y), m.Mod&input.Shift != 0)
-		// A drag selects from here.
-		if m.Mod&input.Shift == 0 {
-			e.anchor = e.cursor
+		switch e.click(m) {
+		case 2:
+			e.selectWord(e.pointed(m.X, m.Y))
+		case 3:
+			e.selectLine(e.pointed(m.X, m.Y))
+		default:
+			e.moveTo(e.pointed(m.X, m.Y), m.Mod&input.Shift != 0)
+			// A drag selects from here.
+			if m.Mod&input.Shift == 0 {
+				e.anchor = e.cursor
+			}
 		}
 	case m.Action == input.Drag:
 		if m.Y < 0 {
@@ -478,6 +532,8 @@ func (e *Editor) handleKey(k input.Key) bool {
 			end = e.nextWord(e.cursor)
 		}
 		e.replace(start, end, "")
+	case mod == input.Alt && k.Code == input.KeyEnter && e.Submit != nil:
+		e.Insert("\n")
 	case mod != 0:
 		return false
 	case k.Code == input.KeyLeft && selected && !selecting:
@@ -502,6 +558,8 @@ func (e *Editor) handleKey(k input.Key) bool {
 		e.moveTo(e.home(), selecting)
 	case k.Code == input.KeyEnd:
 		e.moveTo(e.buf.LineEnd(e.buf.LineOf(e.cursor)), selecting)
+	case k.Code == input.KeyEnter && e.Submit != nil:
+		e.Submit(selecting)
 	case k.Code == input.KeyEnter:
 		e.newline()
 	case k.Code == input.KeyBackspace:
@@ -511,7 +569,7 @@ func (e *Editor) handleKey(k input.Key) bool {
 			end = e.next(e.cursor)
 		}
 		e.replace(start, end, "")
-	case k.Code == input.KeyTab && e.ReadOnly:
+	case k.Code == input.KeyTab && (e.ReadOnly || e.Plain):
 		// The key is left to move the focus.
 		return false
 	case k.Code == input.KeyTab && selecting:
@@ -551,6 +609,9 @@ func (e *Editor) Run(cmd keymap.Command) bool {
 
 // Hints describes the main keys of the editor.
 func (e *Editor) Hints() []ui.Hint {
+	if e.Keys != nil {
+		return e.Keys
+	}
 	if e.ReadOnly {
 		return []ui.Hint{{Key: "ctrl+f", Text: "find"}, {Key: "ctrl+w", Text: "close"},
 			{Key: "f6", Text: "next section"}}

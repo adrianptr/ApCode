@@ -135,7 +135,8 @@ func (b *Checkbox) Draw(c Canvas) {
 	if b.Checked {
 		mark = "[x] "
 	}
-	c.Text(0, 0, mark+b.Label, focusStyle(c, c.Interactive(b)))
+	w, _ := c.Size()
+	c.Text(0, 0, mark+Ellipsis(b.Label, max(w-len(mark), 0)), focusStyle(c, c.Interactive(b)))
 }
 
 // Handle toggles the check box with space or a click.
@@ -171,6 +172,7 @@ func (g *RadioGroup) Draw(c Canvas) {
 	g.starts = g.starts[:0]
 
 	x := 0
+	w, _ := c.Size()
 	for i, option := range g.Options {
 		mark := "( ) "
 		if i == g.Selected {
@@ -179,9 +181,9 @@ func (g *RadioGroup) Draw(c Canvas) {
 		style := focusStyle(c, focused && i == g.Selected)
 		if g.Horizontal {
 			g.starts = append(g.starts, x)
-			x += c.Text(x, 0, mark+option, style) + 2
+			x += c.Text(x, 0, mark+Ellipsis(option, max(w-x-len(mark), 0)), style) + 2
 		} else {
-			c.Text(0, i, mark+option, style)
+			c.Text(0, i, mark+Ellipsis(option, max(w-len(mark), 0)), style)
 		}
 	}
 }

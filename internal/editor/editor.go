@@ -11,6 +11,7 @@ import (
 	"github.com/aptecstudio/apcode/internal/input"
 	"github.com/aptecstudio/apcode/internal/keymap"
 	"github.com/aptecstudio/apcode/internal/syntax"
+	"github.com/aptecstudio/apcode/internal/ui"
 )
 
 // The commands that the editor reads from the keymap while it has the focus.
@@ -39,6 +40,11 @@ func (c *memoryClipboard) Set(s string) { c.text = s }
 type Editor struct {
 	// ReadOnly keeps the text from being changed by the user.
 	ReadOnly bool
+	// Plain makes a text box of the editor: no line numbers, no current line,
+	// and the tab key moves the focus.
+	Plain       bool
+	Placeholder string    // Shown while a plain editor is empty.
+	Keys        []ui.Hint // Replaces the usual hints, when set.
 	// Wrap breaks long lines on the screen, without changing the text.
 	Wrap bool
 	// IndentTabs and IndentWidth say what the tab key inserts. TabWidth is
@@ -49,6 +55,9 @@ type Editor struct {
 	// Lookup finds the command bound to a key.
 	Lookup    func(input.Key) (keymap.Command, bool)
 	Clipboard Clipboard
+	// Submit, when set, takes enter, or shift+enter with its argument true,
+	// and alt+enter adds the line break instead.
+	Submit func(shift bool)
 	// OnChange is called after every change of the text.
 	OnChange func()
 
@@ -202,14 +211,20 @@ func clusterEnd(line string, i int) int {
 	return i
 }
 
+// maxCluster is the number of bytes looked at to find a character and its
+// combining marks.
+const maxCluster = 128
+
 // next returns the offset of the character after the one at offset.
 func (e *Editor) next(offset int) int {
 	l := e.buf.LineOf(offset)
-	start, end := e.buf.LineStart(l), e.buf.LineEnd(l)
+	end := e.buf.LineEnd(l)
 	if offset >= end {
 		return min(offset+1, e.buf.Len())
 	}
-	return start + clusterEnd(e.buf.Slice(start, end), offset-start)
+	// A window is enough to hold a character with its marks.
+	window := e.buf.Slice(offset, min(offset+maxCluster, end))
+	return offset + clusterEnd(window, 0)
 }
 
 // previous returns the offset of the character before offset.
@@ -219,7 +234,8 @@ func (e *Editor) previous(offset int) int {
 	if offset <= start {
 		return max(offset-1, 0)
 	}
-	text := e.buf.Slice(start, offset)
+	from := max(offset-maxCluster, start)
+	text := e.buf.Slice(from, offset)
 	i := len(text)
 	for i > 0 {
 		r, n := utf8.DecodeLastRuneInString(text[:i])
@@ -228,7 +244,7 @@ func (e *Editor) previous(offset int) int {
 			break
 		}
 	}
-	return start + i
+	return from + i
 }
 
 // class tells words, spaces and the rest apart.

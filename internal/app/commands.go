@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/aptecstudio/apcode/internal/editor"
+	"github.com/aptecstudio/apcode/internal/i18n"
 	"github.com/aptecstudio/apcode/internal/keymap"
 	"github.com/aptecstudio/apcode/internal/theme"
 	"github.com/aptecstudio/apcode/internal/ui"
@@ -51,13 +52,6 @@ const (
 	cmdRefresh keymap.Command = "refresh"
 
 	// The commands of the lists of the git panel.
-	cmdStage       keymap.Command = "stage"
-	cmdUnstage     keymap.Command = "unstage"
-	cmdToggleStage keymap.Command = "stage or unstage"
-	cmdStageAll    keymap.Command = "stage all"
-	cmdDiff        keymap.Command = "diff"
-	cmdDiscard     keymap.Command = "discard"
-	cmdNewBranch   keymap.Command = "new branch"
 
 	// The commands of the folder tree, which work only while it has the
 	// focus.
@@ -126,14 +120,6 @@ func (a *App) bind() {
 	u.Bind(cmdOpenProject, "open project", false, a.openDialog, "ctrl+o")
 	u.Bind(cmdNextProject, "next project", false, func() { a.activate(a.active + 1) }, "alt+pgdn")
 	u.Bind(cmdPrevProject, "previous project", false, func() { a.activate(a.active - 1) }, "alt+pgup")
-
-	u.Keys.Add(cmdStage, "stage", false, "s")
-	u.Keys.Add(cmdUnstage, "unstage", false, "u")
-	u.Keys.Add(cmdToggleStage, "stage or unstage", false, "space")
-	u.Keys.Add(cmdStageAll, "stage all", false, "a")
-	u.Keys.Add(cmdDiff, "diff", false, "d")
-	u.Keys.Add(cmdDiscard, "discard", false, "x")
-	u.Keys.Add(cmdNewBranch, "new branch", false, "b")
 
 	// These are only listed here: the tree reads them while it has the focus.
 	u.Keys.Add(cmdNewFile, "new file", false, "n")
@@ -248,96 +234,63 @@ func (a *App) newMenu() *ui.MenuBar {
 		return ui.MenuItem{Label: label, Command: cmd, Disabled: noEditor,
 			Run: func() { a.current().document().edit.Run(cmd) }}
 	}
-	onChange := func(label string, cmd keymap.Command) ui.MenuItem {
-		return ui.MenuItem{Label: label, Command: cmd,
-			Disabled: func() bool {
-				r, ok := a.selectedChange()
-				return !ok || cmd == cmdStage && r.kind != changeRow ||
-					cmd == cmdUnstage && r.kind != stagedRow || cmd == cmdDiscard && r.kind != changeRow
-			},
-			Run: func() {
-				if r, ok := a.selectedChange(); ok {
-					a.gitCommand(cmd, r)
-				}
-			}}
-	}
-	noRepository := func() bool {
-		p := a.current()
-		return p == nil || p.git.info == nil
-	}
-	action := func(label string, cmd keymap.Command, run func()) ui.MenuItem {
-		return ui.MenuItem{Label: label, Command: cmd, Disabled: noRepository, Run: run}
-	}
 	return &ui.MenuBar{
 		Right: func() string {
-			return fmt.Sprintf("Theme: %s (%s)  %s",
-				themeName(theme.Next(a.ui.Theme())), a.ui.Keys.Label(cmdTheme), version.Name)
+			return i18n.T("bar.theme", themeName(theme.Next(a.ui.Theme())), a.ui.Keys.Label(cmdTheme), version.Name)
 		},
 		Menus: []ui.Menu{
-			{Title: "File", Items: []ui.MenuItem{
-				file("New File", cmdNewFile),
-				file("New Folder", cmdNewFolder),
-				file("Rename", cmdRename),
-				file("Move", cmdMove),
-				file("Delete", cmdDelete),
+			{Title: i18n.T("menu.file"), Items: []ui.MenuItem{
+				file(i18n.T("menu.file.new_file"), cmdNewFile),
+				file(i18n.T("menu.file.new_folder"), cmdNewFolder),
+				file(i18n.T("menu.file.rename"), cmdRename),
+				file(i18n.T("menu.file.move"), cmdMove),
+				file(i18n.T("menu.file.delete"), cmdDelete),
 				{Separator: true},
-				text("Save", cmdSave),
-				item("Save All", cmdSaveAll),
-				item("Close Tab", cmdCloseTab),
-				{Label: "Quit", Command: cmdQuit},
+				text(i18n.T("menu.file.save"), cmdSave),
+				item(i18n.T("menu.file.save_all"), cmdSaveAll),
+				item(i18n.T("menu.file.close_tab"), cmdCloseTab),
+				{Label: i18n.T("menu.file.trash"), Run: a.trashDialog},
+				{Label: i18n.T("menu.file.quit"), Command: cmdQuit},
 			}},
-			{Title: "Edit", Items: []ui.MenuItem{
-				edit("Undo", editor.Undo),
-				edit("Redo", editor.Redo),
+			{Title: i18n.T("menu.edit"), Items: []ui.MenuItem{
+				edit(i18n.T("menu.edit.undo"), editor.Undo),
+				edit(i18n.T("menu.edit.redo"), editor.Redo),
 				{Separator: true},
-				edit("Cut", editor.Cut),
-				edit("Copy", editor.Copy),
-				edit("Paste", editor.Paste),
-				edit("Select All", editor.SelectAll),
+				edit(i18n.T("menu.edit.cut"), editor.Cut),
+				edit(i18n.T("menu.edit.copy"), editor.Copy),
+				edit(i18n.T("menu.edit.paste"), editor.Paste),
+				edit(i18n.T("menu.edit.select_all"), editor.SelectAll),
 				{Separator: true},
-				text("Find", cmdFind),
-				text("Replace", cmdReplace),
-				text("Find Next", cmdFindNext),
-				text("Find Previous", cmdFindPrevious),
-				text("Go to Line", cmdGoTo),
+				text(i18n.T("menu.edit.find"), cmdFind),
+				text(i18n.T("menu.edit.replace"), cmdReplace),
+				text(i18n.T("menu.edit.find_next"), cmdFindNext),
+				text(i18n.T("menu.edit.find_previous"), cmdFindPrevious),
+				text(i18n.T("menu.edit.go_to_line"), cmdGoTo),
 			}},
-			{Title: "View", Items: []ui.MenuItem{
-				item("Explorer", cmdExplorer),
-				item("Git", cmdGit),
-				item("Agents", cmdAgents),
-				{Label: "Project Bar", Command: cmdProjectBar},
+			{Title: i18n.T("menu.view"), Items: []ui.MenuItem{
+				item(i18n.T("menu.view.explorer"), cmdExplorer),
+				item(i18n.T("menu.view.git"), cmdGit),
+				item(i18n.T("menu.view.agents"), cmdAgents),
+				{Label: i18n.T("menu.view.project_bar"), Command: cmdProjectBar},
 				{Separator: true},
-				item("Wider Panel", cmdWider),
-				item("Narrower Panel", cmdNarrower),
-				item("Taller Agents", cmdTaller),
-				item("Shorter Agents", cmdShorter),
+				item(i18n.T("menu.view.wider_panel"), cmdWider),
+				item(i18n.T("menu.view.narrower_panel"), cmdNarrower),
+				item(i18n.T("menu.view.taller_agents"), cmdTaller),
+				item(i18n.T("menu.view.shorter_agents"), cmdShorter),
 				{Separator: true},
-				item("Next Section", cmdNextSection),
-				{Label: "Soft Wrap", Command: cmdWrap},
-				{Label: "Theme", Command: cmdTheme},
+				item(i18n.T("menu.view.next_section"), cmdNextSection),
+				{Label: i18n.T("menu.view.soft_wrap"), Command: cmdWrap},
+				{Label: i18n.T("menu.view.theme"), Command: cmdTheme},
 			}},
-			{Title: "Project"}, // Filled by updateMenu.
-			{Title: "Git", Items: []ui.MenuItem{
-				onChange("Stage", cmdStage),
-				onChange("Unstage", cmdUnstage),
-				action("Stage All", cmdStageAll, a.gitStageAll),
-				onChange("Diff", cmdDiff),
-				onChange("Discard", cmdDiscard),
-				{Separator: true},
-				action("Commit", cmdCommit, a.gitCommit),
-				action("Push", cmdPush, a.gitPush),
-				action("Pull", cmdPull, a.gitPull),
-				action("Fetch", cmdFetch, a.gitFetch),
-				{Separator: true},
-				action("New Branch", cmdNewBranch, a.newBranchDialog),
-				{Label: "Refresh", Command: cmdRefresh, Disabled: noProject, Run: a.refresh},
+			{Title: i18n.T("menu.project")}, // Filled by updateMenu.
+			{Title: i18n.T("menu.git"), Items: a.gitMenuItems()},
+			{Title: i18n.T("menu.settings"), Items: []ui.MenuItem{
+				{Label: i18n.T("menu.settings.editor"), Command: cmdEditorSettings},
+				{Label: i18n.T("menu.settings.language"), Run: func() { a.languageDialog(a.config.Language) }},
 			}},
-			{Title: "Settings", Items: []ui.MenuItem{
-				{Label: "Editor", Command: cmdEditorSettings},
-			}},
-			{Title: "Help", Items: []ui.MenuItem{
-				{Label: "Shortcuts", Command: cmdHelp},
-				{Label: "About", Run: a.about},
+			{Title: i18n.T("menu.help"), Items: []ui.MenuItem{
+				{Label: i18n.T("menu.help.shortcuts"), Command: cmdHelp},
+				{Label: i18n.T("menu.help.about"), Run: a.about},
 			}},
 		},
 	}
@@ -353,11 +306,11 @@ func (a *App) updateMenu() {
 	}
 	noProject := func() bool { return a.current() == nil }
 	items := []ui.MenuItem{
-		{Label: "Open", Command: cmdOpenProject},
-		{Label: "Close", Run: a.closeProject, Disabled: noProject},
-		{Label: "Next", Command: cmdNextProject, Disabled: noProject},
-		{Label: "Previous", Command: cmdPrevProject, Disabled: noProject},
-		{Label: "Settings", Run: a.settingsDialog, Disabled: noProject},
+		{Label: i18n.T("menu.project.open"), Command: cmdOpenProject},
+		{Label: i18n.T("menu.project.close"), Run: a.closeProject, Disabled: noProject},
+		{Label: i18n.T("menu.project.next"), Command: cmdNextProject, Disabled: noProject},
+		{Label: i18n.T("menu.project.previous"), Command: cmdPrevProject, Disabled: noProject},
+		{Label: i18n.T("menu.project.settings"), Run: a.settingsDialog, Disabled: noProject},
 	}
 	if len(a.projects) > 0 {
 		items = append(items, ui.MenuItem{Separator: true})
@@ -380,10 +333,10 @@ func (a *App) help() {
 		for i, k := range b.Keys {
 			keys[i] = k.String()
 		}
-		list.Items = append(list.Items, fmt.Sprintf("%-24s %s", strings.Join(keys, ", "), b.Title))
+		list.Items = append(list.Items, fmt.Sprintf("%-24s %s", strings.Join(keys, ", "), i18n.Word("hint", b.Title)))
 	}
-	d := &ui.Dialog{Title: "Shortcuts", Width: 58, Height: len(list.Items) + 6, Body: &ui.Frame{Body: list}}
-	d.Buttons = []*ui.Button{{Label: "Close", OnPress: d.Close}}
+	d := &ui.Dialog{Title: i18n.T("help.title"), Width: 58, Height: len(list.Items) + 6, Body: &ui.Frame{Body: list}}
+	d.Buttons = []*ui.Button{{Label: i18n.T("button.close"), OnPress: d.Close}}
 	list.OnActivate = func(int) { d.Close() }
 	a.ui.Open(d)
 }

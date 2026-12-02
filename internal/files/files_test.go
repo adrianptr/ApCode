@@ -136,3 +136,45 @@ func TestDeleteLink(t *testing.T) {
 		t.Error("Delete followed the link")
 	}
 }
+
+func TestTrashListAndRestore(t *testing.T) {
+	dir, trash := t.TempDir(), filepath.Join(t.TempDir(), "trash")
+	if list, err := List(trash); err != nil || len(list) != 0 {
+		t.Fatalf("a missing trash = %v, %v", list, err)
+	}
+
+	old := filepath.Join(dir, "sub", "old")
+	write(t, old, "old")
+	named := filepath.Join(dir, originFile)
+	write(t, named, "tricky name")
+	day := time.Date(2026, 1, 2, 3, 4, 5, 0, time.Local)
+	for i, path := range []string{old, named} {
+		if _, err := Trash(path, trash, day.Add(time.Duration(i)*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(t, filepath.Join(trash, "unrelated", "file"), "")
+
+	list, err := List(trash)
+	if err != nil || len(list) != 2 || list[0].Origin != named || !list[1].Time.Equal(day) {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+
+	write(t, named, "new one")
+	if Restore(list[0]) == nil || read(t, named) != "new one" {
+		t.Fatal("Restore replaced a file")
+	}
+	// The missing folder is created again.
+	if err := os.RemoveAll(filepath.Join(dir, "sub")); err != nil {
+		t.Fatal(err)
+	}
+	if err := Restore(list[1]); err != nil || read(t, old) != "old" {
+		t.Fatal("not restored:", err)
+	}
+	if err := Purge(list[0]); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := List(trash); len(list) != 0 {
+		t.Errorf("left %v", list)
+	}
+}

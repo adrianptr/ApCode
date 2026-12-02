@@ -50,3 +50,38 @@ func truncate(s string, cells int) string {
 	}
 	return s
 }
+
+// ellipsis marks the place where a text was cut.
+const ellipsis = "..."
+
+// Ellipsis returns s if it takes at most the given number of cells. Otherwise
+// it cuts the end of s and adds three dots. With too few cells for the dots,
+// the start of s is returned.
+func Ellipsis(s string, cells int) string {
+	if width.String(s) <= cells {
+		return s
+	}
+	if cells < len(ellipsis) {
+		return truncate(s, max(cells, 0))
+	}
+	return truncate(s, cells-len(ellipsis)) + ellipsis
+}
+
+// Middle is like Ellipsis, but cuts the middle of s and keeps its start and its
+// end. It suits paths, whose last part says the most.
+func Middle(s string, cells int) string {
+	if width.String(s) <= cells {
+		return s
+	}
+	if cells < len(ellipsis)+2 {
+		return Ellipsis(s, cells)
+	}
+	room := cells - len(ellipsis)
+	head := truncate(s, room/2)
+	for i := range s {
+		if width.String(s[i:]) <= room-width.String(head) {
+			return head + ellipsis + s[i:]
+		}
+	}
+	return head + ellipsis
+}

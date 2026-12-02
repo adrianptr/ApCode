@@ -58,7 +58,7 @@ func (s *TabStrip) Draw(c Canvas) {
 		case i == s.Active:
 			style = c.Theme().FrameTitleFocused
 		}
-		n := c.Text(x, 0, " "+s.Tabs[i]+" ", style)
+		n := c.Text(x, 0, Ellipsis(" "+s.Tabs[i]+" ", w-x), style)
 		s.spans[i] = Rect{X: x, W: n, H: 1}
 		x += n
 	}

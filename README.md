@@ -28,8 +28,8 @@ running program.
 The main screen: the project bar at the top, the folder tree on the left, the
 code editor with tabs in the center, the git panel on the right, and three
 agents side by side at the bottom. The git panel shows the branch, the commits
-to push and to pull, staged and unstaged changes, untracked files, the commit
-message, the branches and the history. One agent is asking a question through a poll, another is waiting for
+to push and to pull, staged and unstaged changes, untracked files, the
+Operations button, the branches and the history. One agent is asking a question through a poll, another is waiting for
 approval of an edit. The status bar lists the main shortcuts.
 
 ![Main screen, blue theme](docs/screenshots/main-blue.png)
@@ -63,6 +63,7 @@ Planned (see [ROADMAP.md](ROADMAP.md)):
 - Blue and black themes, switchable at runtime
 - Every section of the screen can be hidden
 - Keyboard and mouse support
+- Interface in English, with language packs: Italian is the first one
 
 ## Requirements
 
@@ -159,6 +160,25 @@ The version is set at build time. Without it, the program reports
 go build -ldflags "-X github.com/aptecstudio/apcode/internal/version.Version=0.1.0" -o apcode ./cmd/apcode
 ```
 
+## Languages
+
+English is built into the program. Other languages are packs, JSON files
+named after the language: the folder `locales/` of this repository has the
+Italian one, `it.json`, and the release archives include it too.
+
+ApCode uses the language of the system. Choose another one, or install a pack,
+in Settings, Language: Install asks for the path of a pack file and copies it
+to the `locales/` folder of the settings of ApCode. To use a language for one
+run only:
+
+```sh
+apcode --lang it
+```
+
+A pack lists the text of each key, as in `internal/i18n/en.json`, which is the
+template to copy for a new language. A text that a pack lacks is shown in
+English.
+
 ## Project layout
 
 | Path | Content |
@@ -172,6 +192,7 @@ go build -ldflags "-X github.com/aptecstudio/apcode/internal/version.Version=0.1
 | `internal/input` | Input events and escape sequence decoder |
 | `internal/screen` | Colors, cell buffer and renderer |
 | `internal/width` | Cell width of Unicode characters |
+| `internal/i18n` | Texts of the interface, languages and language packs |
 | `internal/app` | Main screen, projects, folder tree and open files |
 | `internal/editor` | The code editor widget |
 | `internal/buffer` | Piece table text buffer |
@@ -183,6 +204,7 @@ go build -ldflags "-X github.com/aptecstudio/apcode/internal/version.Version=0.1
 | `internal/ui` | Widgets, layout, menus, dialogs and polls |
 | `internal/theme` | The built-in themes, by color role |
 | `internal/keymap` | Registry of the keyboard shortcuts |
+| `locales` | Language packs, installed from the settings |
 | `docs/logo` | The icon in every size and format |
 | `docs/screenshots` | Images used in this file |
 

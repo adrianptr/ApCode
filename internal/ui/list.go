@@ -59,7 +59,7 @@ func (l *List) Draw(c Canvas) {
 		}
 		row := c.Sub(Rect{Y: y, W: w, H: 1})
 		row.Clear(style)
-		row.Text(1, 0, l.Items[i], style)
+		row.Text(1, 0, Ellipsis(l.Items[i], max(w-2, 0)), style)
 	}
 
 	if overflow {

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/aptecstudio/apcode/internal/i18n"
 	"github.com/aptecstudio/apcode/internal/input"
 	"github.com/aptecstudio/apcode/internal/width"
 )
@@ -49,7 +50,7 @@ func (d *Dialog) Draw(c Canvas) {
 	c.Clear(c.Base())
 	c.LineBox(c.Bounds().Inset(1, 0), c.Base())
 	if d.Title != "" {
-		title := " " + truncate(d.Title, max(w-6, 0)) + " "
+		title := " " + Ellipsis(d.Title, max(w-6, 0)) + " "
 		c.Text((w-width.String(title))/2, 0, title, c.Base())
 	}
 
@@ -104,7 +105,7 @@ func (d *Dialog) Hints() []Hint {
 // dialog and then runs its action. With no buttons, there is an "Ok" one.
 func (u *UI) Message(title, text string, buttons ...*Button) *Dialog {
 	if len(buttons) == 0 {
-		buttons = []*Button{{Label: "Ok"}}
+		buttons = []*Button{{Label: i18n.T("button.ok")}}
 	}
 	const textWidth = 48
 	d := &Dialog{

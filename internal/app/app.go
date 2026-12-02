@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/aptecstudio/apcode/internal/git"
+	"github.com/aptecstudio/apcode/internal/i18n"
 	"github.com/aptecstudio/apcode/internal/keymap"
 	"github.com/aptecstudio/apcode/internal/state"
 	"github.com/aptecstudio/apcode/internal/term"
@@ -74,11 +75,12 @@ func New(store state.Store, paths []string) (*App, error) {
 	a.ui.Status = &ui.StatusBar{
 		Commands: []keymap.Command{cmdHelp, cmdMenu, cmdQuit, cmdExplorer, cmdGit, cmdAgents, cmdOpenProject},
 		Right:    a.statusRight,
+		Detail:   a.statusDetail,
 	}
 
 	var problems []error
 	if configErr != nil {
-		problems = append(problems, fmt.Errorf("The settings were not read: %w", configErr))
+		problems = append(problems, fmt.Errorf("%s: %w", i18n.T("app.settings_not_read"), configErr))
 	}
 	for _, path := range paths {
 		if err := a.open(path); err != nil {
@@ -183,7 +185,7 @@ type sessionError struct {
 }
 
 func (e *sessionError) Error() string {
-	return fmt.Sprintf("The session of %s was not restored: %v", e.project, e.err)
+	return i18n.T("app.session_not_restored", e.project, e.err)
 }
 
 // resolve turns what the user wrote into the absolute path of a folder.
@@ -204,7 +206,7 @@ func resolve(path string) (string, error) {
 		return "", err
 	}
 	if !info.IsDir() {
-		return "", fmt.Errorf("%s is not a folder", path)
+		return "", errors.New(i18n.T("app.not_a_folder", path))
 	}
 	return root, nil
 }
@@ -352,13 +354,21 @@ func (a *App) report(err error) {
 	const textWidth, rows = 60, 12
 	lines := ui.Wrap(err.Error(), textWidth)
 	if len(lines) <= rows {
-		a.ui.Message("Error", err.Error())
+		a.ui.Message(i18n.T("error.title"), err.Error())
 		return
 	}
-	d := &ui.Dialog{Title: "Error", Width: textWidth + 12, Height: rows + 6,
+	d := &ui.Dialog{Title: i18n.T("error.title"), Width: textWidth + 12, Height: rows + 6,
 		Body: &ui.Frame{Body: &ui.List{Items: lines}}}
-	d.Buttons = []*ui.Button{{Label: "Ok", OnPress: d.Close}}
+	d.Buttons = []*ui.Button{{Label: i18n.T("button.ok"), OnPress: d.Close}}
 	a.ui.Open(d)
+}
+
+// statusDetail shows in full what the git panel may cut.
+func (a *App) statusDetail() string {
+	if p := a.current(); p != nil {
+		return p.git.detail(a.ui.Focused())
+	}
+	return ""
 }
 
 func (a *App) statusRight() string {
@@ -375,11 +385,11 @@ func (a *App) statusRight() string {
 // themeName returns the name of a theme as shown to the user.
 func themeName(name string) string {
 	if name == theme.Black {
-		return "Black"
+		return i18n.T("theme.black")
 	}
-	return "Blue"
+	return i18n.T("theme.blue")
 }
 
 func (a *App) about() {
-	a.ui.Message("About", version.String()+"\n\nA multi-agent IDE with a text user interface.")
+	a.ui.Message(i18n.T("about.title"), version.String()+"\n\n"+i18n.T("about.text"))
 }

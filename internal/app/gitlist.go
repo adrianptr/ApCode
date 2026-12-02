@@ -3,11 +3,9 @@ package app
 import (
 	"github.com/aptecstudio/apcode/internal/git"
 	"github.com/aptecstudio/apcode/internal/input"
-	"github.com/aptecstudio/apcode/internal/keymap"
 	"github.com/aptecstudio/apcode/internal/screen"
 	"github.com/aptecstudio/apcode/internal/theme"
 	"github.com/aptecstudio/apcode/internal/ui"
-	"github.com/aptecstudio/apcode/internal/width"
 )
 
 type rowKind int
@@ -51,10 +49,23 @@ type gitList struct {
 	follow   bool
 
 	activate func(gitRow)
-	command  func(keymap.Command, gitRow) bool
-	lookup   func(input.Key) (keymap.Command, bool)
-	hints    []ui.Hint
-	empty    string
+	// menu opens the menu of a file at a position of the screen.
+	menu  func(gitRow, int, int)
+	hints []ui.Hint
+	empty string
+
+	x, y int // The top left corner on the screen, as last drawn.
+}
+
+// isFile reports whether the row is a file with changes.
+func (r gitRow) isFile() bool {
+	return r.kind == stagedRow || r.kind == changeRow
+}
+
+// anchor returns the position on the screen where a menu of the selected row
+// opens.
+func (l *gitList) anchor() (x, y int) {
+	return l.x + 4, l.y + l.selected - l.offset + 1
 }
 
 // set replaces the rows, keeping the selection.
@@ -121,23 +132,11 @@ func letterStyle(th *theme.Theme, r gitRow) screen.Style {
 	return th.Modified
 }
 
-// shorten cuts the start of a path that does not fit, because its end says
-// more.
-func shorten(s string, cells int) string {
-	if width.String(s) <= cells {
-		return s
-	}
-	runes := []rune(s)
-	for len(runes) > 0 && width.String(string(runes))+3 > cells {
-		runes = runes[1:]
-	}
-	return "..." + string(runes)
-}
-
 // Draw shows the visible rows.
 func (l *gitList) Draw(c ui.Canvas) {
 	w, h := c.Size()
 	l.height = h
+	l.x, l.y = c.Origin()
 	focused := c.Interactive(l)
 	th := c.Theme()
 	if len(l.rows) == 0 {
@@ -180,10 +179,10 @@ func (l *gitList) Draw(c ui.Canvas) {
 			line.Text(0, 0, r.text, th.Bright)
 		case stagedRow, changeRow:
 			line.Text(2, 0, string(rune(r.letter)), pick(letterStyle(th, r)))
-			line.Text(5, 0, shorten(r.entry.Path, w-5), style)
+			line.Text(5, 0, ui.Middle(r.entry.Path, max(w-5, 0)), style)
 		case commitRow:
 			x := line.Text(0, 0, r.commit.Hash, pick(th.Number))
-			line.Text(x+1, 0, r.commit.Summary, style)
+			line.Text(x+1, 0, ui.Ellipsis(r.commit.Summary, max(w-x-1, 0)), style)
 		case branchRow:
 			if r.branch.Current {
 				line.Text(2, 0, "*", style)
@@ -192,7 +191,7 @@ func (l *gitList) Draw(c ui.Canvas) {
 			if r.branch.Remote {
 				x = 6
 			}
-			line.Text(x, 0, r.branch.Name, style)
+			line.Text(x, 0, ui.Ellipsis(r.branch.Name, max(w-x, 0)), style)
 		}
 	}
 }
@@ -206,6 +205,16 @@ func (l *gitList) Handle(ev input.Event) bool {
 			l.offset = max(l.offset-3, 0)
 		case ev.Button == input.WheelDown:
 			l.offset = max(min(l.offset+3, len(l.rows)-l.height), 0)
+		case ev.Button == input.ButtonRight && ev.Action == input.Press:
+			// A right click selects the row and opens the menu of a file.
+			i := l.offset + ev.Y
+			if i >= len(l.rows) || l.rows[i].kind == headerRow {
+				return true
+			}
+			l.selected = i
+			if r := l.rows[i]; r.isFile() && l.menu != nil {
+				l.menu(r, l.x+ev.X, l.y+ev.Y)
+			}
 		case ev.Button == input.ButtonLeft && ev.Action == input.Press:
 			i := l.offset + ev.Y
 			if i >= len(l.rows) || l.rows[i].kind == headerRow {
@@ -221,9 +230,6 @@ func (l *gitList) Handle(ev input.Event) bool {
 		return true
 	case input.Key:
 		r, ok := l.current()
-		if cmd, found := l.lookup(ev); found && l.command(cmd, r) {
-			return true
-		}
 		if ev.Mod != 0 {
 			return false
 		}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/aptecstudio/apcode/internal/editor"
+	"github.com/aptecstudio/apcode/internal/i18n"
 	"github.com/aptecstudio/apcode/internal/input"
 	"github.com/aptecstudio/apcode/internal/keymap"
 	"github.com/aptecstudio/apcode/internal/syntax"
@@ -43,6 +44,8 @@ type document struct {
 
 	// diff is set for a tab that shows differences instead of a file.
 	diff *diffSpec
+	// commit is set for the tab where the message of a commit is written.
+	commit bool
 }
 
 func openDocument(a *App, rel, path string) *document {
@@ -60,7 +63,7 @@ func (d *document) load() {
 		reason := err.Error()
 		var path *fs.PathError
 		if errors.As(err, &path) {
-			reason = "The file cannot be read: " + reason
+			reason = i18n.T("document.cannot_read", reason)
 		}
 		d.edit, d.message = nil, &placeholder{text: reason}
 		return
@@ -197,7 +200,7 @@ func (d *document) autoSave(now time.Time, delay time.Duration) {
 	// The same failure is reported only once.
 	if err != nil && !d.autoFail {
 		d.autoFail = true
-		d.app.report(fmt.Errorf("%s was not saved: %w", d.rel, err))
+		d.app.report(fmt.Errorf("%s: %w", i18n.T("document.not_saved", d.rel), err))
 	}
 }
 
@@ -207,13 +210,16 @@ func (d *document) status() string {
 		return ""
 	}
 	line, column := d.edit.Position()
-	position := fmt.Sprintf("ln %d, col %d", line, column)
+	position := i18n.T("status.position", line, column)
 	// The warning takes the place of the format, to fit in the bar.
 	if d.conflict {
-		return "changed on disk  " + position
+		return i18n.T("status.changed_on_disk") + "  " + position
 	}
 	if d.diff != nil {
-		return position + "  read only"
+		return position + "  " + i18n.T("status.read_only")
+	}
+	if d.edit.OnLongLine() {
+		return position + "  " + i18n.T("status.long_line")
 	}
 	text := fmt.Sprintf("%s  %s  %s", position, d.format.Encoding, d.format.EOL())
 	if lang := d.edit.Language(); lang != nil {

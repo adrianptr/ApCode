@@ -190,6 +190,53 @@ func TestTextField(t *testing.T) {
 	check("0123456789abc", 0)
 }
 
+func TestTextFieldSelection(t *testing.T) {
+	f, other := NewTextField("one two three"), NewTextField("")
+	s := newHarness(t, New(column{f, other}), 30, 2)
+	check := func(text, selected string) {
+		t.Helper()
+		if f.Text() != text || f.Selected() != selected {
+			t.Errorf("text %q, selected %q, want %q, %q", f.Text(), f.Selected(), text, selected)
+		}
+	}
+
+	s.press("shift+left", "shift+left")
+	check("one two three", "ee")
+	if cell := s.buf.Cell(12, 0); cell.Style != s.u.theme.Selection {
+		t.Error("the selection is not shown")
+	}
+	s.press("left")
+	check("one two three", "")
+	s.press("home", "ctrl+shift+right", "ctrl+c")
+	check("one two three", "one")
+	s.typeText("1")
+	check("1 two three", "")
+	s.press("end", "ctrl+v")
+	check("1 two threeone", "")
+	s.press("ctrl+a", "ctrl+x")
+	check("", "")
+
+	// The clipboard is shared between the fields.
+	s.press("tab", "ctrl+v")
+	if other.Text() != "1 two threeone" {
+		t.Errorf("pasted %q", other.Text())
+	}
+
+	// A drag selects.
+	s.send(
+		input.Mouse{X: 2, Y: 1, Button: input.ButtonLeft, Action: input.Press},
+		input.Mouse{X: 5, Y: 1, Button: input.ButtonLeft, Action: input.Drag},
+		input.Mouse{X: 5, Y: 1, Button: input.ButtonLeft, Action: input.Release},
+	)
+	if other.Selected() != "two" {
+		t.Errorf("selected %q", other.Selected())
+	}
+	s.press("delete")
+	if other.Text() != "1  threeone" {
+		t.Errorf("text %q", other.Text())
+	}
+}
+
 func TestList(t *testing.T) {
 	var items []string
 	for i := range 20 {
@@ -564,5 +611,83 @@ func TestWrap(t *testing.T) {
 	}
 	if got := Wrap("漢", 1); len(got) != 1 {
 		t.Errorf("Wrap of a character wider than the line = %q", got)
+	}
+}
+
+func TestEllipsis(t *testing.T) {
+	for _, tt := range []struct {
+		in    string
+		cells int
+		end   string
+		mid   string
+	}{
+		{"short", 5, "short", "short"},
+		{"a long name.txt", 10, "a long ...", "a l....txt"},
+		{"src/internal/app.go", 12, "src/inter...", "src/...pp.go"},
+		{"abc", 2, "ab", "ab"},
+		{"abcdef", 0, "", ""},
+		{"日本語のテキスト", 9, "日本語...", "日...スト"},
+	} {
+		if got := Ellipsis(tt.in, tt.cells); got != tt.end {
+			t.Errorf("Ellipsis(%q, %d) = %q, want %q", tt.in, tt.cells, got, tt.end)
+		}
+		if got := Middle(tt.in, tt.cells); got != tt.mid {
+			t.Errorf("Middle(%q, %d) = %q, want %q", tt.in, tt.cells, got, tt.mid)
+		}
+	}
+}
+
+func TestContextMenu(t *testing.T) {
+	var log []string
+	u := application(&Button{Label: "x"}, &log)
+	s := newHarness(t, u, 40, 12)
+	items := []MenuItem{
+		{Label: "Stage", Run: func() { log = append(log, "stage") }},
+		{Separator: true},
+		{Label: "Diff", Disabled: func() bool { return true }, Run: func() { log = append(log, "diff") }},
+		{Label: "Open", Run: func() { log = append(log, "open") }},
+	}
+
+	// The menu opens where it was asked, and left and right do nothing.
+	u.ContextMenu(5, 3, items)
+	s.draw()
+	if x, y := s.find("Stage"); x != 7 || y != 4 {
+		t.Errorf("Stage is at %d, %d\n%s", x, y, s.text())
+	}
+	s.press("left", "right")
+	if !s.has("Stage") {
+		t.Fatalf("the menu closed:\n%s", s.text())
+	}
+	// The disabled item is skipped, and enter runs the selected one.
+	s.press("down", "enter")
+	if want := []string{"open"}; !reflect.DeepEqual(log, want) || s.has("Stage") {
+		t.Fatalf("log = %v\n%s", log, s.text())
+	}
+
+	// Near the edges the menu moves to fit, and a letter runs an item.
+	log = nil
+	u.ContextMenu(38, 11, items)
+	s.draw()
+	x, y := s.find("Stage")
+	if x+len("Stage")+2 > 40 || y+len(items) > 12 {
+		t.Errorf("the menu does not fit: Stage at %d, %d\n%s", x, y, s.text())
+	}
+	s.press("s")
+	if want := []string{"stage"}; !reflect.DeepEqual(log, want) {
+		t.Errorf("log = %v, want %v", log, want)
+	}
+
+	// A click outside closes it, and escape too.
+	u.ContextMenu(5, 3, items)
+	s.draw()
+	s.click(30, 10)
+	if s.has("Stage") {
+		t.Errorf("the menu stayed:\n%s", s.text())
+	}
+	u.ContextMenu(5, 3, items)
+	s.draw()
+	s.press("esc")
+	if s.has("Stage") {
+		t.Errorf("the menu stayed:\n%s", s.text())
 	}
 }

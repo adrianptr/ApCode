@@ -9,8 +9,10 @@ import (
 	"strings"
 
 	"github.com/aptecstudio/apcode/internal/git"
+	"github.com/aptecstudio/apcode/internal/i18n"
 	"github.com/aptecstudio/apcode/internal/input"
 	"github.com/aptecstudio/apcode/internal/ui"
+	"github.com/aptecstudio/apcode/internal/width"
 )
 
 // node is a file or a folder of the tree. Folders are read only when they are
@@ -324,9 +326,13 @@ func (t *tree) Draw(c ui.Canvas) {
 		}
 		line = line.Sub(ui.Rect{W: max(room, 0), H: 1})
 		x := line.Text(0, 0, r.guides, guides)
-		x += line.Text(x, 0, name, style)
+		nameRoom := max(room, 0) - x
 		if n.err != nil {
-			line.Text(x+1, 0, "(unreadable)", guides)
+			nameRoom -= width.String(" " + i18n.T("tree.unreadable"))
+		}
+		x += line.Text(x, 0, ui.Ellipsis(name, max(nameRoom, 4)), style)
+		if n.err != nil {
+			line.Text(x+1, 0, i18n.T("tree.unreadable"), guides)
 		}
 	}
 

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aptecstudio/apcode/internal/files"
 	"github.com/aptecstudio/apcode/internal/input"
 	"github.com/aptecstudio/apcode/internal/keymap"
 	"github.com/aptecstudio/apcode/internal/screen"
@@ -552,34 +553,68 @@ func TestFindReplaceAndGoTo(t *testing.T) {
 	h := start(t)
 	d := h.open("cmd/tool/main.go")
 
+	// The dialog stays open while searching. Enter searches, and alt+enter
+	// adds a line to the field.
 	h.press("ctrl+f")
 	h.typeText("main")
 	h.press("enter")
-	h.expect("Find", "Matches: 2", "Match Case")
+	h.expect("Find and Replace", "Matches: 2", "Match Case", "Whole Word", "Regular Expression")
 	if d.edit.Selected() != "main" {
 		t.Fatalf("selected %q", d.edit.Selected())
 	}
-	h.press("enter", "f3", "shift+f3", "esc")
-	h.reject("Match Case")
-
-	h.press("ctrl+r")
-	h.expect("Replace", "< All  >")
-	for range 4 {
-		h.press("backspace")
+	h.press("enter", "f3", "shift+f3")
+	h.typeText("x")
+	h.press("alt+enter")
+	h.typeText("y")
+	if got := h.a.current().find.query.Text(); got != "mainx\ny" {
+		t.Errorf("query %q", got)
 	}
-	h.typeText("println")
-	h.press("tab", "tab", "tab")
-	h.typeText("print")
+	h.press("esc")
+	h.reject("Find and Replace")
+
+	// The replacement is the field that has the focus.
+	h.press("ctrl+r")
+	h.expect("Replace", "<Replace>", "< All  >")
 	p := h.a.current()
+	p.find.query.Reset("println")
+	h.typeText("print")
 	p.find.replaceAll()
 	h.draw()
-	h.expect("Replaced: 1", "print()")
-
-	// Escape in the text closes the bar too.
-	h.a.ui.Focus(d.handler())
-	h.draw()
+	h.expect("Replaced: 1")
 	h.press("esc")
-	h.reject("Match Case")
+	h.expect("print()")
+
+	// A regular expression, with its groups.
+	h.press("ctrl+r")
+	p.find.query.Reset(`func (\w+)\(\)`)
+	p.find.replacement.Reset("func ${1}2()")
+	p.find.expression.Checked = true
+	p.find.replaceAll()
+	h.draw()
+	h.expect("Replaced: 1")
+	p.find.query.Reset("(")
+	p.find.find(false)
+	h.draw()
+	h.expect("Invalid expression")
+	h.press("esc")
+	h.expect("func main2()")
+
+	// A whole word, and a match over two lines.
+	h.press("ctrl+f")
+	p.find.expression.Checked = false
+	p.find.wholeWord.Checked = true
+	p.find.query.Reset("main")
+	p.find.find(false)
+	h.draw()
+	h.expect("Matches: 1")
+	p.find.wholeWord.Checked = false
+	p.find.query.Reset("package main\n\nfunc")
+	p.find.find(false)
+	h.draw()
+	if got := d.edit.Selected(); got != "package main\n\nfunc" {
+		t.Errorf("selected %q", got)
+	}
+	h.press("esc")
 
 	h.press("ctrl+l")
 	h.typeText("3:6")
@@ -723,6 +758,58 @@ func TestDelete(t *testing.T) {
 	}
 	if kept, _ := filepath.Glob(filepath.Join(h.store.Trash(), "*", "docs")); len(kept) != 0 {
 		t.Errorf("a permanent deletion went to the trash: %v", kept)
+	}
+}
+
+func TestTrashDialog(t *testing.T) {
+	h := start(t)
+	h.a.trashDialog()
+	h.draw()
+	h.expect("The trash is empty.")
+	h.press("enter")
+
+	for _, rel := range []string{"README.md", "go.mod", "docs"} {
+		h.choose(rel)
+		h.press("delete", "d")
+	}
+	open := func() {
+		h.a.trashDialog()
+		h.draw()
+		h.expect("<Restore>", "<Delete>", "<Empty >")
+	}
+	open()
+	h.expect("README.md", "go.mod", "docs")
+
+	// Enter restores the selected entry, and the tree shows it.
+	list, err := files.List(h.store.Trash())
+	if err != nil || len(list) != 3 {
+		t.Fatalf("trash = %v, %v", list, err)
+	}
+	h.press("enter")
+	if _, err := os.Lstat(list[0].Origin); err != nil {
+		t.Fatal("not restored:", err)
+	}
+	h.expect(filepath.Base(list[0].Origin))
+
+	// Deleting and emptying ask first, and enter alone cancels.
+	open()
+	h.press("d")
+	h.expect("for good")
+	h.press("enter", "esc")
+	open()
+	h.press("e", "enter", "esc")
+	if left, _ := files.List(h.store.Trash()); len(left) != 2 {
+		t.Fatalf("left %d", len(left))
+	}
+	open()
+	h.press("d", "d", "esc")
+	if left, _ := files.List(h.store.Trash()); len(left) != 1 {
+		t.Fatalf("left %d", len(left))
+	}
+	open()
+	h.press("e", "e")
+	if left, _ := files.List(h.store.Trash()); len(left) != 0 {
+		t.Fatalf("left %d", len(left))
 	}
 }
 

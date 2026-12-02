@@ -1,39 +1,116 @@
 package editor
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/aptecstudio/apcode/internal/i18n"
 )
 
-// matches returns the ranges of query inside a line, without overlaps.
-func matches(line, query string, matchCase bool) [][2]int {
-	if query == "" {
+// Search says what to look for. The text is searched as a whole, so a
+// pattern can contain line breaks and its matches can span several lines.
+// Empty matches are ignored.
+type Search struct {
+	Pattern   string
+	MatchCase bool
+	WholeWord bool // Whether a match cannot be part of a longer word.
+	Regexp    bool // Whether the pattern is a regular expression.
+}
+
+// ErrExpression reports an invalid regular expression.
+var ErrExpression = i18n.Err("search.invalid_expression")
+
+// matcher is a compiled search.
+type matcher struct {
+	search     Search
+	expression *regexp.Regexp // Set for a regular expression.
+}
+
+// compile prepares a search. In an expression, ^ and $ stand for the start and
+// the end of every line, and a whole word is limited by \b on both sides.
+func (s Search) compile() (matcher, error) {
+	m := matcher{search: s}
+	if !s.Regexp {
+		return m, nil
+	}
+	pattern := s.Pattern
+	if s.WholeWord {
+		pattern = `\b(?:` + pattern + `)\b`
+	}
+	flags := "(?m)"
+	if !s.MatchCase {
+		flags = "(?mi)"
+	}
+	var err error
+	if m.expression, err = regexp.Compile(flags + pattern); err != nil {
+		return m, ErrExpression
+	}
+	return m, nil
+}
+
+// find returns the matches inside a text, without overlaps. Each one starts
+// with its first and last byte; those of an expression go on with its groups.
+func (m matcher) find(text string) [][]int {
+	if m.search.Pattern == "" {
 		return nil
 	}
-	var found [][2]int
-	for i := 0; i < len(line); {
-		if end, ok := matchAt(line, i, query, matchCase); ok {
-			found = append(found, [2]int{i, end})
+	if m.expression != nil {
+		all := m.expression.FindAllStringSubmatchIndex(text, -1)
+		return slices.DeleteFunc(all, func(x []int) bool { return x[0] == x[1] })
+	}
+
+	var found [][]int
+	for i := 0; i < len(text); {
+		if end, ok := matchAt(text, i, m.search.Pattern, m.search.MatchCase); ok &&
+			(!m.search.WholeWord || wholeWord(text, i, end)) {
+			found = append(found, []int{i, end})
 			i = end
 			continue
 		}
-		_, n := utf8.DecodeRuneInString(line[i:])
+		_, n := utf8.DecodeRuneInString(text[i:])
 		i += n
 	}
 	return found
 }
 
-func matchAt(line string, at int, query string, matchCase bool) (int, bool) {
+// isWordRune reports whether r is part of a word.
+func isWordRune(r rune) bool {
+	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
+}
+
+// wholeWord reports whether text[start:end] is not glued to a word on a side
+// where it starts or ends with a letter, a digit or an underscore.
+func wholeWord(text string, start, end int) bool {
+	first, _ := utf8.DecodeRuneInString(text[start:end])
+	last, _ := utf8.DecodeLastRuneInString(text[start:end])
+	if before, _ := utf8.DecodeLastRuneInString(text[:start]); isWordRune(first) && isWordRune(before) {
+		return false
+	}
+	after, _ := utf8.DecodeRuneInString(text[end:])
+	return !(isWordRune(last) && isWordRune(after))
+}
+
+// replacement returns the text that replaces a match of text. For an
+// expression, $1 and ${name} stand for its groups.
+func (m matcher) replacement(text string, match []int, with string) string {
+	if m.expression == nil {
+		return with
+	}
+	return string(m.expression.ExpandString(nil, with, text, match))
+}
+
+func matchAt(text string, at int, query string, matchCase bool) (int, bool) {
 	if matchCase {
-		return at + len(query), strings.HasPrefix(line[at:], query)
+		return at + len(query), strings.HasPrefix(text[at:], query)
 	}
 	for _, q := range query {
-		if at >= len(line) {
+		if at >= len(text) {
 			return 0, false
 		}
-		r, n := utf8.DecodeRuneInString(line[at:])
+		r, n := utf8.DecodeRuneInString(text[at:])
 		if unicode.ToLower(r) != unicode.ToLower(q) {
 			return 0, false
 		}
@@ -42,79 +119,91 @@ func matchAt(line string, at int, query string, matchCase bool) (int, bool) {
 	return at, true
 }
 
-// Find selects the next occurrence of query after the cursor, or the previous
-// one, going around the end of the text. A query holds no line break.
-func (e *Editor) Find(query string, matchCase, backwards bool) bool {
+// Find selects the next match after the cursor, or the previous one, going
+// around the end of the text.
+func (e *Editor) Find(s Search, backwards bool) (bool, error) {
+	m, err := s.compile()
+	if err != nil {
+		return false, err
+	}
+	return e.find(m, backwards), nil
+}
+
+func (e *Editor) find(m matcher, backwards bool) bool {
+	found := m.find(e.Text())
+	if len(found) == 0 {
+		return false
+	}
 	start, end, _ := e.Selection()
-	from := end
+	// Without a match after the cursor, the search goes around the text.
+	pick := found[0]
 	if backwards {
-		from = start
-	}
-	first := e.buf.LineOf(from)
-	n := e.buf.Lines()
-
-	// The first line is visited again at the end, for the other part of it.
-	for i := 0; i <= n; i++ {
-		l := (first + i) % n
-		if backwards {
-			l = ((first-i)%n + n) % n
-		}
-		base := e.buf.LineStart(l)
-		found := matches(e.buf.Line(l), query, matchCase)
-		if backwards {
-			slices.Reverse(found)
-		}
-		for _, m := range found {
-			if i == 0 && (backwards && base+m[1] > from || !backwards && base+m[0] < from) {
-				continue
+		pick = found[len(found)-1]
+		for _, x := range slices.Backward(found) {
+			if x[1] <= start {
+				pick = x
+				break
 			}
-			e.moveTo(base+m[0], false)
-			e.moveTo(base+m[1], true)
-			return true
+		}
+	} else {
+		for _, x := range found {
+			if x[0] >= end {
+				pick = x
+				break
+			}
 		}
 	}
-	return false
+	e.moveTo(pick[0], false)
+	e.moveTo(pick[1], true)
+	return true
 }
 
-// Count returns the number of occurrences of query.
-func (e *Editor) Count(query string, matchCase bool) int {
-	total := 0
-	for l := range e.buf.Lines() {
-		total += len(matches(e.buf.Line(l), query, matchCase))
+// Count returns the number of matches.
+func (e *Editor) Count(s Search) (int, error) {
+	m, err := s.compile()
+	if err != nil {
+		return 0, err
 	}
-	return total
+	return len(m.find(e.Text())), nil
 }
 
-// Replace replaces the selection when it is an occurrence of query, then
-// selects the next one. It reports whether something was replaced.
-func (e *Editor) Replace(query, replacement string, matchCase bool) bool {
-	selected := e.Selected()
-	end, ok := 0, false
-	if selected != "" {
-		end, ok = matchAt(selected, 0, query, matchCase)
-		ok = ok && end == len(selected)
+// Replace replaces the selection when it is a match, then selects the next
+// one. It reports whether something was replaced.
+func (e *Editor) Replace(s Search, with string) (bool, error) {
+	m, err := s.compile()
+	if err != nil {
+		return false, err
 	}
-	if ok {
-		e.Insert(replacement)
+	replaced := false
+	if start, end, ok := e.Selection(); ok {
+		// The match is searched in the whole text, where ^, $ and \b have a
+		// meaning.
+		text := e.Text()
+		for _, x := range m.find(text) {
+			if x[0] == start && x[1] == end {
+				e.Insert(m.replacement(text, x, with))
+				replaced = true
+				break
+			}
+		}
 	}
-	e.Find(query, matchCase, false)
-	return ok
+	e.find(m, false)
+	return replaced, nil
 }
 
-// ReplaceAll replaces every occurrence, as a single step, and returns how
-// many.
-func (e *Editor) ReplaceAll(query, replacement string, matchCase bool) int {
-	total := 0
+// ReplaceAll replaces every match, as a single step, and returns how many.
+func (e *Editor) ReplaceAll(s Search, with string) (int, error) {
+	m, err := s.compile()
+	if err != nil {
+		return 0, err
+	}
+	text := e.Text()
+	found := m.find(text)
 	e.begin()
 	// From the end, so that the earlier offsets do not move.
-	for l := e.buf.Lines() - 1; l >= 0; l-- {
-		base := e.buf.LineStart(l)
-		found := matches(e.buf.Line(l), query, matchCase)
-		for i := len(found) - 1; i >= 0; i-- {
-			e.replace(base+found[i][0], base+found[i][1], replacement)
-			total++
-		}
+	for _, x := range slices.Backward(found) {
+		e.replace(x[0], x[1], m.replacement(text, x, with))
 	}
 	e.end()
-	return total
+	return len(found), nil
 }

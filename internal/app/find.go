@@ -1,154 +1,226 @@
 package app
 
 import (
-	"fmt"
-	"strings"
-
+	"github.com/aptecstudio/apcode/internal/editor"
+	"github.com/aptecstudio/apcode/internal/i18n"
 	"github.com/aptecstudio/apcode/internal/input"
+	"github.com/aptecstudio/apcode/internal/keymap"
 	"github.com/aptecstudio/apcode/internal/ui"
+	"github.com/aptecstudio/apcode/internal/width"
 )
 
-// findBar searches and replaces in the active file. It stays below the text.
-type findBar struct {
-	p         *project
-	open      bool
-	replacing bool
+// finder searches and replaces in the active file, in a dialog that stays open
+// until it is closed. The fields keep what was written in them between uses.
+type finder struct {
+	p      *project
+	dialog *ui.Dialog
 
-	query, replacement *ui.TextField
+	query, replacement *editor.Editor
 	matchCase          *ui.Checkbox
+	wholeWord          *ui.Checkbox
+	expression         *ui.Checkbox
 	message            ui.Label
-	next, previous     *ui.Button
-	replace, all       *ui.Button
 }
 
-func newFindBar(p *project) *findBar {
-	f := &findBar{
+// The size of the dialog, and of its fields.
+const (
+	findWidth  = 64
+	findHeight = 16
+	findLabel  = 9 // The least width of the names of the fields.
+	findLines  = 3 // The rows of each field.
+)
+
+// newTextBox returns an editor used as a text box of several lines.
+func (a *App) newTextBox() *editor.Editor {
+	e := editor.New("", nil)
+	e.Plain, e.Wrap = true, true
+	e.Clipboard = &a.clipboard
+	e.Lookup = func(k input.Key) (keymap.Command, bool) {
+		b, ok := a.ui.Keys.Lookup(k)
+		return b.Command, ok
+	}
+	e.Keys = []ui.Hint{{Key: "enter", Text: "new line"}, {Key: "tab", Text: "move"}}
+	return e
+}
+
+// translate writes the labels of the options in the current language.
+func (f *finder) translate() {
+	f.matchCase.Label = i18n.T("find.match_case")
+	f.wholeWord.Label = i18n.T("find.whole_word")
+	f.expression.Label = i18n.T("find.regexp")
+}
+
+func newFinder(p *project) *finder {
+	f := &finder{
 		p:           p,
-		query:       ui.NewTextField(""),
-		replacement: ui.NewTextField(""),
-		matchCase:   &ui.Checkbox{Label: "Match Case"},
+		query:       p.app.newTextBox(),
+		replacement: p.app.newTextBox(),
+		matchCase:   &ui.Checkbox{},
+		wholeWord:   &ui.Checkbox{},
+		expression:  &ui.Checkbox{},
 		message:     ui.Label{Secondary: true},
 	}
-	f.next = &ui.Button{Label: "Next", OnPress: func() { f.find(false) }}
-	f.previous = &ui.Button{Label: "Previous", OnPress: func() { f.find(true) }}
-	f.replace = &ui.Button{Label: "Replace", OnPress: f.replaceOne}
-	f.all = &ui.Button{Label: "All", OnPress: f.replaceAll}
+	// Enter searches, and replaces from the field of the replacement.
+	f.query.Submit = func(backwards bool) { f.find(backwards) }
+	f.replacement.Submit = func(backwards bool) {
+		if backwards {
+			f.find(true)
+		} else {
+			f.replaceOne()
+		}
+	}
+	for _, box := range []*editor.Editor{f.query, f.replacement} {
+		box.Keys = []ui.Hint{{Key: "enter", Text: "find"}, {Key: "alt+enter", Text: "new line"}, {Key: "tab", Text: "move"}}
+	}
 	return f
 }
 
-// show opens the bar, with the selected text as the query.
-func (f *findBar) show(replacing bool) {
+// show opens the dialog, with the selected text as the query. It starts in the
+// field of what to look for, or in the one of its replacement.
+func (f *finder) show(replacing bool) {
 	d := f.p.document()
 	if d == nil || d.edit == nil {
 		return
 	}
-	if selected := d.edit.Selected(); selected != "" && !strings.Contains(selected, "\n") {
-		f.query.SetText(selected)
+	if selected := d.edit.Selected(); selected != "" && len(selected) <= maxQuery {
+		f.query.Reset(selected)
 	}
-	f.open, f.replacing = true, replacing
+	f.query.SelectAll()
 	f.message.Text = ""
-	f.p.app.ui.Focus(f.query)
-}
 
-func (f *findBar) close() {
-	f.open = false
-	if d := f.p.document(); d != nil {
-		f.p.app.ui.Focus(d.handler())
+	dialog := &ui.Dialog{
+		Title:  i18n.T("find.title"),
+		Width:  findWidth,
+		Height: findHeight,
+		Body:   f,
+	}
+	dialog.Buttons = []*ui.Button{
+		{Label: i18n.T("find.next"), OnPress: func() { f.find(false) }},
+		{Label: i18n.T("find.previous"), OnPress: func() { f.find(true) }},
+		{Label: i18n.T("find.replace"), OnPress: f.replaceOne},
+		{Label: i18n.T("find.all"), OnPress: f.replaceAll},
+		{Label: i18n.T("button.close"), OnPress: dialog.Close},
+	}
+	f.dialog = dialog
+	f.p.app.ui.Open(dialog)
+	if replacing {
+		f.p.app.ui.Focus(f.replacement)
+	} else {
+		f.p.app.ui.Focus(f.query)
 	}
 }
 
-// height is the number of rows of the bar, with the line above it.
-func (f *findBar) height() int {
-	switch {
-	case !f.open:
-		return 0
-	case f.replacing:
-		return 4
+// maxQuery is the longest selection that becomes the query.
+const maxQuery = 1000
+
+// close closes the dialog, if it is open.
+func (f *finder) close() {
+	if f.dialog != nil {
+		f.dialog.Close()
+		f.dialog = nil
 	}
-	return 3
 }
 
-// find selects the next or the previous occurrence.
-func (f *findBar) find(backwards bool) {
+// target returns the file to search and what to look for.
+func (f *finder) target() (*document, editor.Search, bool) {
 	d := f.p.document()
-	query := f.query.Text()
-	if d == nil || d.edit == nil || query == "" {
-		return
+	s := editor.Search{
+		Pattern:   f.query.Text(),
+		MatchCase: f.matchCase.Checked,
+		WholeWord: f.wholeWord.Checked,
+		Regexp:    f.expression.Checked,
 	}
-	if !d.edit.Find(query, f.matchCase.Checked, backwards) {
-		f.message.Text = "Not found"
-		return
-	}
-	f.message.Text = fmt.Sprintf("Matches: %d", d.edit.Count(query, f.matchCase.Checked))
+	return d, s, d != nil && d.edit != nil && s.Pattern != ""
 }
 
-func (f *findBar) replaceOne() {
-	d := f.p.document()
-	if d == nil || d.edit == nil || f.query.Text() == "" {
+// matches reports how many matches there are.
+func (f *finder) matches(d *document, s editor.Search) {
+	n, err := d.edit.Count(s)
+	if err != nil {
+		f.message.Text = err.Error()
 		return
 	}
-	d.edit.Replace(f.query.Text(), f.replacement.Text(), f.matchCase.Checked)
-	f.message.Text = fmt.Sprintf("Matches: %d", d.edit.Count(f.query.Text(), f.matchCase.Checked))
+	f.message.Text = i18n.T("find.matches", n)
 }
 
-func (f *findBar) replaceAll() {
-	d := f.p.document()
-	if d == nil || d.edit == nil || f.query.Text() == "" {
+// find selects the next or the previous match.
+func (f *finder) find(backwards bool) {
+	d, search, ok := f.target()
+	if !ok {
 		return
 	}
-	n := d.edit.ReplaceAll(f.query.Text(), f.replacement.Text(), f.matchCase.Checked)
-	f.message.Text = fmt.Sprintf("Replaced: %d", n)
+	switch found, err := d.edit.Find(search, backwards); {
+	case err != nil:
+		f.message.Text = err.Error()
+	case !found:
+		f.message.Text = i18n.T("find.not_found")
+	default:
+		f.matches(d, search)
+	}
 }
 
-// Draw shows the fields and the buttons.
-func (f *findBar) Draw(c ui.Canvas) {
+func (f *finder) replaceOne() {
+	d, search, ok := f.target()
+	if !ok {
+		return
+	}
+	if _, err := d.edit.Replace(search, f.replacement.Text()); err != nil {
+		f.message.Text = err.Error()
+		return
+	}
+	f.matches(d, search)
+}
+
+func (f *finder) replaceAll() {
+	d, search, ok := f.target()
+	if !ok {
+		return
+	}
+	n, err := d.edit.ReplaceAll(search, f.replacement.Text())
+	if err != nil {
+		f.message.Text = err.Error()
+		return
+	}
+	f.message.Text = i18n.T("find.replaced", n)
+}
+
+// Draw shows the fields, the options and the result of the last action.
+func (f *finder) Draw(c ui.Canvas) {
 	w, _ := c.Size()
 	c = c.WithScope(f)
-	c.Text(0, 0, strings.Repeat("─", w), c.Theme().Dim)
+	// The names take the room that their translation needs.
+	names := [2]string{i18n.T("find.field_find"), i18n.T("find.field_replace")}
+	label := max(findLabel, width.String(names[0])+1, width.String(names[1])+1)
+	field := max(w-label, 4)
 
-	const label = 9
-	// Both rows reserve the same space, so that the fields are aligned.
-	buttons := max(f.next.Width()+f.previous.Width(), f.replace.Width()+f.all.Width()) + 2
-	row := func(y int, name string, field *ui.TextField, first, second *ui.Button) {
-		c.Text(0, y, name, c.Base())
-		fieldWidth := max(w-label-buttons, 4)
-		field.Draw(c.Sub(ui.Rect{X: label, Y: y, W: fieldWidth, H: 1}))
-		x := label + fieldWidth + 1
-		first.Draw(c.Sub(ui.Rect{X: x, Y: y, W: first.Width(), H: 1}))
-		second.Draw(c.Sub(ui.Rect{X: x + first.Width() + 1, Y: y, W: second.Width(), H: 1}))
-	}
-
-	row(1, "Find", f.query, f.next, f.previous)
-	y := 2
-	if f.replacing {
-		row(2, "Replace", f.replacement, f.replace, f.all)
+	c.Text(0, 0, names[0], c.Base())
+	f.query.Draw(c.Sub(ui.Rect{X: label, W: field, H: findLines}))
+	y := findLines + 1
+	c.Text(0, y, names[1], c.Base())
+	f.replacement.Draw(c.Sub(ui.Rect{X: label, Y: y, W: field, H: findLines}))
+	y += findLines + 1
+	for _, box := range []*ui.Checkbox{f.matchCase, f.wholeWord, f.expression} {
+		box.Draw(c.Sub(ui.Rect{X: label, Y: y, W: box.Width(), H: 1}))
 		y++
 	}
-	f.matchCase.Draw(c.Sub(ui.Rect{X: label, Y: y, W: f.matchCase.Width(), H: 1}))
-	x := label + f.matchCase.Width() + 2
-	f.message.Draw(c.Sub(ui.Rect{X: x, Y: y, W: max(w-x, 0), H: 1}))
+	f.message.Draw(c.Sub(ui.Rect{X: label, Y: y, W: field, H: 1}))
 }
 
-// HandleKey searches with enter and closes the bar with escape.
-func (f *findBar) HandleKey(k input.Key) bool {
+// HandleKey searches with f3 and shift+f3, wherever the focus is in the dialog.
+// Enter on a check box presses the default button, which finds the next match.
+func (f *finder) HandleKey(k input.Key) bool {
 	switch k {
-	case input.Key{Code: input.KeyEnter}:
-		if f.replacing && f.p.app.ui.Focused() == ui.Handler(f.replacement) {
-			f.replaceOne()
-		} else {
-			f.find(false)
-		}
-	case input.Key{Code: input.KeyEnter, Mod: input.Shift}:
+	case input.Key{Code: input.KeyF3}:
+		f.find(false)
+	case input.Key{Code: input.KeyF3, Mod: input.Shift}:
 		f.find(true)
-	case input.Key{Code: input.KeyEscape}:
-		f.close()
 	default:
 		return false
 	}
 	return true
 }
 
-// Hints describes the keys of the bar.
-func (f *findBar) Hints() []ui.Hint {
-	return []ui.Hint{{Key: "enter", Text: "next"}, {Key: "esc", Text: "close"}, {Key: "tab", Text: "move"}}
+// Hints describes the keys of the dialog.
+func (f *finder) Hints() []ui.Hint {
+	return []ui.Hint{{Key: "f3", Text: "next"}, {Key: "shift+f3", Text: "previous"}, {Key: "esc", Text: "close"}}
 }

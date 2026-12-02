@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -15,6 +14,8 @@ import (
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"github.com/aptecstudio/apcode/internal/i18n"
 )
 
 // MaxSize is the largest file that can be edited.
@@ -60,9 +61,9 @@ type Stamp struct {
 
 // The reasons why a file cannot be edited.
 var (
-	ErrNotRegular = errors.New("This is not a regular file.")
-	ErrTooLarge   = errors.New("The file is too large to edit.")
-	ErrBinary     = errors.New("This is a binary file.")
+	ErrNotRegular = i18n.Err("textfile.not_regular")
+	ErrTooLarge   = i18n.Err("textfile.too_large")
+	ErrBinary     = i18n.Err("textfile.binary")
 )
 
 var (
@@ -197,7 +198,7 @@ func Encode(text string, f Format) ([]byte, error) {
 		out := make([]byte, 0, len(text))
 		for _, r := range text {
 			if r > 0xFF {
-				return nil, fmt.Errorf("The character %q cannot be saved in latin-1.", r)
+				return nil, errors.New(i18n.T("textfile.latin1", r))
 			}
 			out = append(out, byte(r))
 		}

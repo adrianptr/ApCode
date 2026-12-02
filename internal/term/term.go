@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/aptecstudio/apcode/internal/i18n"
 	"github.com/aptecstudio/apcode/internal/input"
 )
 
@@ -34,7 +35,7 @@ const (
 )
 
 // ErrNotTerminal reports that the standard input or output is not a terminal.
-var ErrNotTerminal = errors.New("standard input and output must be a terminal")
+var ErrNotTerminal = i18n.Err("term.not_terminal")
 
 // errInterrupted is returned by read after interrupt was called.
 var errInterrupted = errors.New("read interrupted")

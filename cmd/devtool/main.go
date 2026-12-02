@@ -128,13 +128,18 @@ func release(version string) error {
 		return err
 	}
 
+	// The language packs go in the archives, to be installed from the settings.
+	packs, err := filepath.Glob(filepath.Join("locales", "*.json"))
+	if err != nil {
+		return err
+	}
 	var documents []file
-	for _, name := range []string{"LICENSE", "README.md"} {
+	for _, name := range append([]string{"LICENSE", "README.md"}, packs...) {
 		data, err := os.ReadFile(name)
 		if err != nil {
 			return err
 		}
-		documents = append(documents, file{name: name, mode: 0o644, data: data})
+		documents = append(documents, file{name: filepath.ToSlash(name), mode: 0o644, data: data})
 	}
 
 	// Old archives must not end up among the files to upload.

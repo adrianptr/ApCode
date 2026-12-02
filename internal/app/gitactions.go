@@ -15,7 +15,7 @@ import (
 	"github.com/aptecstudio/apcode/internal/editor"
 	"github.com/aptecstudio/apcode/internal/files"
 	"github.com/aptecstudio/apcode/internal/git"
-	"github.com/aptecstudio/apcode/internal/keymap"
+	"github.com/aptecstudio/apcode/internal/i18n"
 	"github.com/aptecstudio/apcode/internal/syntax"
 	"github.com/aptecstudio/apcode/internal/ui"
 )
@@ -25,10 +25,11 @@ const operationTimeout = 5 * time.Minute
 
 // diffSpec says which differences a tab shows.
 type diffSpec struct {
-	entry  git.Entry
-	staged bool
-	commit string // Show a commit instead of a file.
-	title  string
+	entry   git.Entry
+	staged  bool
+	commit  string // Show a commit instead of a file.
+	history bool   // Show the commits of a file.
+	title   string
 }
 
 // key identifies the tab of a diff. It cannot be the path of a file.
@@ -38,9 +39,9 @@ func (s *diffSpec) key() string {
 
 func rowDiff(r gitRow) *diffSpec {
 	staged := r.kind == stagedRow
-	title := filepath.Base(r.entry.Path) + " (diff)"
+	title := i18n.T("tab.diff", filepath.Base(r.entry.Path))
 	if staged {
-		title = filepath.Base(r.entry.Path) + " (staged)"
+		title = i18n.T("tab.staged", filepath.Base(r.entry.Path))
 	}
 	return &diffSpec{entry: r.entry, staged: staged, title: title}
 }
@@ -49,16 +50,19 @@ func rowDiff(r gitRow) *diffSpec {
 func (s *diffSpec) read(ctx context.Context, root string) string {
 	var text string
 	var err error
-	if s.commit != "" {
+	switch {
+	case s.commit != "":
 		text, err = git.Show(ctx, root, s.commit)
-	} else {
+	case s.history:
+		text, err = git.History(ctx, root, s.entry.Path)
+	default:
 		text, err = git.Diff(ctx, root, s.entry, s.staged)
 	}
 	switch {
 	case err != nil:
 		return err.Error()
 	case text == "":
-		return "No differences."
+		return i18n.T("git.no_differences")
 	}
 	return strings.ToValidUTF8(text, "�")
 }
@@ -108,40 +112,6 @@ func (a *App) openDiff(p *project, spec *diffSpec) {
 	})
 }
 
-// gitCommand runs a command of the lists of the git panel.
-func (a *App) gitCommand(cmd keymap.Command, r gitRow) bool {
-	switch cmd {
-	case cmdStage:
-		if r.kind == changeRow {
-			a.gitStage(r.entry)
-		}
-	case cmdUnstage:
-		if r.kind == stagedRow {
-			a.gitUnstage(r.entry)
-		}
-	case cmdToggleStage:
-		switch r.kind {
-		case changeRow:
-			a.gitStage(r.entry)
-		case stagedRow:
-			a.gitUnstage(r.entry)
-		}
-	case cmdStageAll:
-		a.gitStageAll()
-	case cmdDiff:
-		if p := a.current(); p != nil && (r.kind == stagedRow || r.kind == changeRow) {
-			a.openDiff(p, rowDiff(r))
-		}
-	case cmdDiscard:
-		a.discardDialog(r)
-	case cmdNewBranch:
-		a.newBranchDialog()
-	default:
-		return false
-	}
-	return true
-}
-
 // selectedChange returns the selected file of the git panel.
 func (a *App) selectedChange() (gitRow, bool) {
 	p := a.current()
@@ -170,7 +140,7 @@ func (a *App) repository() (*project, *git.Info, bool) {
 // time. Then runs after a success.
 func (a *App) gitRun(p *project, run func(ctx context.Context, root string) error, then func()) {
 	if a.gitWorking {
-		a.report(errors.New("Git is still working. Try again in a moment."))
+		a.report(errors.New(i18n.T("git.busy")))
 		return
 	}
 	a.autoSave(0)
@@ -233,7 +203,7 @@ func (a *App) gitUnstage(e git.Entry) {
 
 // confirm asks before an action. With careful, pressing enter at once cancels.
 func (a *App) confirm(title, text, action string, careful bool, run func()) {
-	d := a.ui.Message(title, text, &ui.Button{Label: action, OnPress: run}, &ui.Button{Label: "Cancel"})
+	d := a.ui.Message(title, text, &ui.Button{Label: action, OnPress: run}, &ui.Button{Label: i18n.T("button.cancel")})
 	if careful {
 		d.Default = 1
 		a.ui.Focus(d.Buttons[1])
@@ -248,38 +218,39 @@ func (a *App) discardDialog(r gitRow) {
 	e := r.entry
 	if e.Worktree == git.Untracked {
 		full := filepath.Join(info.Root, filepath.FromSlash(e.Path))
-		a.confirm("Discard", "Delete the untracked file "+e.Path+"? It is lost for good.", "Delete", true, func() {
+		a.confirm(i18n.T("discard.title"), i18n.T("discard.untracked", e.Path), i18n.T("button.delete"), true, func() {
 			a.gitRun(p, func(context.Context, string) error { return files.Delete(full) }, nil)
 		})
 		return
 	}
-	a.confirm("Discard", "Discard the changes of "+e.Path+"? They are lost for good.", "Discard", true, func() {
+	a.confirm(i18n.T("discard.title"), i18n.T("discard.changes", e.Path), i18n.T("button.discard"), true, func() {
 		a.gitRun(p, func(ctx context.Context, root string) error {
 			return git.Restore(ctx, root, e.Path)
 		}, nil)
 	})
 }
 
+// gitCommit opens the tab where the message of the commit is written. The
+// commit is made after the tab is closed, when a dialog asks to confirm.
 func (a *App) gitCommit() {
 	p, info, ok := a.repository()
 	if !ok {
 		return
 	}
-	message := strings.TrimSpace(p.git.message.Text())
-	staged := slices.ContainsFunc(info.Entries, func(e git.Entry) bool { return e.Staged != 0 })
-	switch {
-	case message == "":
-		a.report(errors.New("Write a commit message."))
-		return
-	case !staged:
-		a.report(errors.New("Nothing is staged."))
+	if !slices.ContainsFunc(info.Entries, func(e git.Entry) bool { return e.Staged != 0 }) {
+		a.report(errors.New(i18n.T("git.nothing_staged")))
 		return
 	}
+	a.openCommitTab(p, true)
+}
 
-	done := func() {
-		p.git.message.SetText("")
-		p.git.note = "Committed"
+// commitMessage records the staged changes with a message.
+func (a *App) commitMessage(p *project, message string) {
+	info := p.git.info
+	if info == nil {
+		return
 	}
+	done := func() { p.git.note = i18n.T("note.committed") }
 	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 	defer cancel()
 	// Signing may ask for a passphrase, which needs the terminal.
@@ -342,7 +313,7 @@ func (a *App) inTerminal(work func(run runner) error, then func()) {
 		if err != nil {
 			fmt.Fprintln(a.output, err)
 		}
-		fmt.Fprint(a.output, "\nPress enter to return to ApCode. ")
+		fmt.Fprint(a.output, "\n"+i18n.T("terminal.press_enter"))
 		// One byte at a time, to leave what follows for the interface.
 		bufio.NewReaderSize(oneByte{os.Stdin}, 16).ReadString('\n')
 		if err == nil && then != nil {
@@ -375,11 +346,11 @@ func (a *App) gitPush() {
 		return
 	}
 	if info.Branch == "" {
-		a.report(errors.New("No branch is checked out."))
+		a.report(errors.New(i18n.T("git.no_branch")))
 		return
 	}
 	push := func(args ...string) {
-		a.inTerminal(func(run runner) error { return run(args...) }, func() { p.git.note = "Pushed" })
+		a.inTerminal(func(run runner) error { return run(args...) }, func() { p.git.note = i18n.T("note.pushed") })
 	}
 	if info.Upstream != "" {
 		push("push")
@@ -393,10 +364,10 @@ func (a *App) gitPush() {
 	case err != nil:
 		a.report(err)
 	case remote == "":
-		a.report(errors.New("There is no remote to push to."))
+		a.report(errors.New(i18n.T("git.no_remote")))
 	default:
 		branch := info.Branch
-		a.confirm("Push", fmt.Sprintf("Push %s to %s and follow it there?", branch, remote), "Push", false,
+		a.confirm(i18n.T("push.title"), i18n.T("push.text", branch, remote), i18n.T("push.title"), false,
 			func() { push("push", "-u", remote, branch) })
 	}
 }
@@ -409,7 +380,7 @@ func (a *App) gitPull() {
 		return
 	}
 	if info.Upstream == "" {
-		a.report(errors.New("The branch does not follow a remote branch."))
+		a.report(errors.New(i18n.T("git.no_upstream")))
 		return
 	}
 
@@ -426,12 +397,12 @@ func (a *App) gitPull() {
 		case err != nil:
 			return err
 		case behind == 0:
-			fmt.Fprintln(a.output, "Already up to date.")
+			fmt.Fprintln(a.output, i18n.T("terminal.up_to_date"))
 		case ahead == 0:
 			return run("merge", "--ff-only", "@{upstream}")
 		default:
 			diverged = true
-			fmt.Fprintln(a.output, "Both branches have new commits: choose how to join them in ApCode.")
+			fmt.Fprintln(a.output, i18n.T("terminal.diverged"))
 		}
 		return nil
 	}, func() {
@@ -439,7 +410,7 @@ func (a *App) gitPull() {
 			a.divergedDialog(p)
 			return
 		}
-		p.git.note = "Pulled"
+		p.git.note = i18n.T("note.pulled")
 	})
 }
 
@@ -449,7 +420,7 @@ func (a *App) divergedDialog(p *project) {
 			if p.git.info == nil {
 				return
 			}
-			done := func() { p.git.note = name + " done" }
+			done := func() { p.git.note = i18n.T("note.done", name) }
 			ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 			defer cancel()
 			if git.Signs(ctx, p.git.info.Root) {
@@ -459,14 +430,72 @@ func (a *App) divergedDialog(p *project) {
 			a.gitRun(p, run, done)
 		}
 	}
-	d := a.ui.Message("Pull",
-		"The local and the remote branch both have new commits.\n\n"+
-			"Merge joins them with a new commit. Rebase moves your commits after the remote ones.",
-		&ui.Button{Label: "Merge", OnPress: join("Merge", git.Merge, "merge", "--no-edit", "@{upstream}")},
-		&ui.Button{Label: "Rebase", OnPress: join("Rebase", git.Rebase, "rebase", "@{upstream}")},
-		&ui.Button{Label: "Cancel"})
+	d := a.ui.Message(i18n.T("pull.title"),
+		i18n.T("pull.diverged"),
+		&ui.Button{Label: i18n.T("button.merge"), OnPress: join(i18n.T("button.merge"), git.Merge, "merge", "--no-edit", "@{upstream}")},
+		&ui.Button{Label: i18n.T("button.rebase"), OnPress: join(i18n.T("button.rebase"), git.Rebase, "rebase", "@{upstream}")},
+		&ui.Button{Label: i18n.T("button.cancel")})
 	d.Default = 2
 	a.ui.Focus(d.Buttons[2])
+}
+
+// gitContinue goes on with a stopped merge, rebase or similar.
+func (a *App) gitContinue() {
+	p, info, ok := a.repository()
+	if !ok || info.Operation == "" {
+		return
+	}
+	op := info.Operation
+	done := func() { p.git.note = i18n.T("note.continued") }
+	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
+	defer cancel()
+	if git.Signs(ctx, info.Root) {
+		a.inTerminal(func(run runner) error { return run(op, "--continue") }, done)
+		return
+	}
+	a.gitRun(p, func(ctx context.Context, root string) error {
+		return git.Continue(ctx, root, op)
+	}, done)
+}
+
+func (a *App) gitAbort() {
+	p, info, ok := a.repository()
+	if !ok || info.Operation == "" {
+		return
+	}
+	op := info.Operation
+	a.confirm(i18n.T("abort.title"), i18n.T("abort.text", operationName(op)), i18n.T("abort.title"), true, func() {
+		a.gitRun(p, func(ctx context.Context, root string) error {
+			return git.Abort(ctx, root, op)
+		}, func() { p.git.note = i18n.T("note.aborted") })
+	})
+}
+
+// gitSkip leaves out the step that stopped a rebase, a cherry-pick or a revert.
+func (a *App) gitSkip() {
+	p, info, ok := a.repository()
+	if !ok || info.Operation == "" || info.Operation == "merge" {
+		return
+	}
+	op := info.Operation
+	a.confirm(i18n.T("button.skip"), i18n.T("skip.text", operationName(op)), i18n.T("button.skip"), true, func() {
+		a.gitRun(p, func(ctx context.Context, root string) error {
+			return git.Skip(ctx, root, op)
+		}, func() { p.git.note = i18n.T("note.skipped") })
+	})
+}
+
+// conflictSides says where the two versions of a conflicted file come from.
+func conflictSides(operation string) string {
+	switch operation {
+	case "rebase":
+		return i18n.T("sides.rebase")
+	case "cherry-pick":
+		return i18n.T("sides.cherry_pick")
+	case "revert":
+		return i18n.T("sides.revert")
+	}
+	return i18n.T("sides.merge")
 }
 
 func (a *App) newBranchDialog() {
@@ -474,7 +503,7 @@ func (a *App) newBranchDialog() {
 	if !ok {
 		return
 	}
-	a.prompt("New Branch", "Name, starting from the current commit", "", func(name string) error {
+	a.prompt(i18n.T("branch.new_title"), i18n.T("branch.new_label"), "", func(name string) error {
 		a.gitRun(p, func(ctx context.Context, root string) error {
 			return git.NewBranch(ctx, root, name)
 		}, nil)
@@ -486,7 +515,7 @@ func (a *App) switchDialog(p *project, b git.Branch) {
 	if b.Current || p.git.info == nil {
 		return
 	}
-	a.confirm("Switch Branch", "Switch to "+b.Name+"?", "Switch", false, func() {
+	a.confirm(i18n.T("branch.switch_title"), i18n.T("branch.switch_text", b.Name), i18n.T("branch.switch"), false, func() {
 		a.gitRun(p, func(ctx context.Context, root string) error {
 			return git.Switch(ctx, root, b)
 		}, nil)

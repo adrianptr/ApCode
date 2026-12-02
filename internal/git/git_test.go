@@ -3,6 +3,7 @@ package git
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -203,4 +204,141 @@ func TestBranchesAndRemote(t *testing.T) {
 	if ahead, behind, err := Divergence(ctx, dir); err != nil || ahead != 1 || behind != 0 {
 		t.Errorf("Divergence = %d, %d, %v", ahead, behind, err)
 	}
+}
+
+func TestStoppedOperations(t *testing.T) {
+	for _, operation := range []string{"merge", "rebase"} {
+		t.Run(operation, func(t *testing.T) {
+			dir := repository(t)
+			commit := func(content, message string) {
+				write(t, dir, "a", content)
+				command(t, dir, "add", "a")
+				command(t, dir, "commit", "-qm", message)
+			}
+			commit("base\n", "base")
+			command(t, dir, "switch", "-qc", "side")
+			commit("side\n", "side")
+			command(t, dir, "switch", "-q", "main")
+			commit("main\n", "main")
+
+			stop := func() {
+				t.Helper()
+				if exec.Command("git", "-C", dir, operation, "side").Run() == nil {
+					t.Fatal("git did not stop")
+				}
+				info := read(t, dir)
+				if info.Operation != operation || info.Entries[0].Worktree != Unmerged {
+					t.Fatalf("operation %q, %+v", info.Operation, info.Entries)
+				}
+			}
+			over := func() {
+				t.Helper()
+				if info := read(t, dir); info.Operation != "" || info.Branch != "main" || len(info.Entries) != 0 {
+					t.Fatalf("not over: %+v", info)
+				}
+			}
+
+			stop()
+			if Continue(ctx, dir, operation) == nil {
+				t.Error("continued with conflicts")
+			}
+			check(t, Abort(ctx, dir, operation))
+			over()
+
+			stop()
+			write(t, dir, "a", "solved\n")
+			check(t, Stage(ctx, dir, "a"))
+			check(t, Continue(ctx, dir, operation))
+			over()
+		})
+	}
+	if Continue(ctx, t.TempDir(), "push") == nil || Abort(ctx, t.TempDir(), "") == nil {
+		t.Error("an unknown operation was accepted")
+	}
+}
+
+func TestKeepVersionAndSkip(t *testing.T) {
+	// In both operations the work of the branch main is mine, and the side
+	// branch is incoming, although git swaps its names in a rebase.
+	for _, operation := range []string{"merge", "rebase"} {
+		for _, mine := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s mine %t", operation, mine), func(t *testing.T) {
+				dir := repository(t)
+				commit := func(content, message string) {
+					write(t, dir, "a", content)
+					command(t, dir, "add", "a")
+					command(t, dir, "commit", "-qm", message)
+				}
+				commit("base\n", "base")
+				command(t, dir, "switch", "-qc", "side")
+				commit("side\n", "side")
+				command(t, dir, "switch", "-q", "main")
+				commit("main\n", "main")
+				if exec.Command("git", "-C", dir, operation, "side").Run() == nil {
+					t.Fatal("git did not stop")
+				}
+
+				check(t, Keep(ctx, dir, operation, "a", mine))
+				want := "side\n"
+				if mine {
+					want = "main\n"
+				}
+				got, err := os.ReadFile(filepath.Join(dir, "a"))
+				if err != nil || string(got) != want {
+					t.Errorf("a = %q, %v, want %q", got, err, want)
+				}
+				for _, e := range read(t, dir).Entries {
+					if e.Worktree == Unmerged {
+						t.Errorf("still in conflict: %+v", e)
+					}
+				}
+			})
+		}
+	}
+
+	t.Run("deleted", func(t *testing.T) {
+		dir := repository(t)
+		write(t, dir, "a", "base\n")
+		command(t, dir, "add", "a")
+		command(t, dir, "commit", "-qm", "base")
+		command(t, dir, "switch", "-qc", "side")
+		command(t, dir, "rm", "-q", "a")
+		command(t, dir, "commit", "-qm", "delete")
+		command(t, dir, "switch", "-q", "main")
+		write(t, dir, "a", "main\n")
+		command(t, dir, "commit", "-qam", "change")
+		if exec.Command("git", "-C", dir, "merge", "side").Run() == nil {
+			t.Fatal("git did not stop")
+		}
+		check(t, Keep(ctx, dir, "merge", "a", false))
+		if _, err := os.Stat(filepath.Join(dir, "a")); !os.IsNotExist(err) {
+			t.Errorf("the file was not deleted: %v", err)
+		}
+		if info := read(t, dir); info.Entries[0].Staged != 'D' {
+			t.Errorf("entries %+v", info.Entries)
+		}
+	})
+
+	t.Run("skip", func(t *testing.T) {
+		dir := repository(t)
+		write(t, dir, "a", "base\n")
+		command(t, dir, "add", "a")
+		command(t, dir, "commit", "-qm", "base")
+		command(t, dir, "switch", "-qc", "side")
+		write(t, dir, "a", "side\n")
+		command(t, dir, "commit", "-qam", "side")
+		command(t, dir, "switch", "-q", "main")
+		write(t, dir, "a", "main\n")
+		command(t, dir, "commit", "-qam", "main")
+		if exec.Command("git", "-C", dir, "rebase", "side").Run() == nil {
+			t.Fatal("git did not stop")
+		}
+		check(t, Skip(ctx, dir, "rebase"))
+		if info := read(t, dir); info.Operation != "" || len(info.Entries) != 0 {
+			t.Errorf("not over: %+v", info)
+		}
+		if Skip(ctx, dir, "merge") == nil || Skip(ctx, dir, "") == nil || Keep(ctx, dir, "push", "a", true) == nil {
+			t.Error("an operation without that step was accepted")
+		}
+	})
 }

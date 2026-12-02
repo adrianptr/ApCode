@@ -3,16 +3,22 @@
 package files
 
 import (
+	"cmp"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/aptecstudio/apcode/internal/i18n"
 )
+
+// timeLayout starts the name of every entry of the trash.
+const timeLayout = "20060102-150405"
 
 // originFile records, inside a trash entry, where the content came from.
 const originFile = "origin.txt"
@@ -34,7 +40,7 @@ func CreateDir(path string) error {
 // Move renames a file or a directory.
 func Move(from, to string) error {
 	if inside(from, to) {
-		return errors.New("a folder cannot be moved into itself")
+		return errors.New(i18n.T("files.move_into_itself"))
 	}
 	source, err := os.Lstat(from)
 	if err != nil {
@@ -43,7 +49,7 @@ func Move(from, to string) error {
 	// The same file is accepted, for a change of case on file systems that
 	// ignore it.
 	if target, err := os.Lstat(to); err == nil && !os.SameFile(source, target) {
-		return fmt.Errorf("%s already exists", filepath.Base(to))
+		return errors.New(i18n.T("files.exists", filepath.Base(to)))
 	}
 	return os.Rename(from, to)
 }
@@ -68,12 +74,12 @@ func Trash(path, trash string, now time.Time) (string, error) {
 		return "", err
 	}
 	if inside(path, trash) {
-		return "", errors.New("the trash is inside the folder to delete")
+		return "", errors.New(i18n.T("files.trash_inside"))
 	}
 	if err := os.MkdirAll(trash, 0o700); err != nil {
 		return "", err
 	}
-	entry, err := os.MkdirTemp(trash, now.Format("20060102-150405")+"-")
+	entry, err := os.MkdirTemp(trash, now.Format(timeLayout)+"-")
 	if err != nil {
 		return "", err
 	}
@@ -86,12 +92,7 @@ func Trash(path, trash string, now time.Time) (string, error) {
 		name += ".deleted"
 	}
 	target := filepath.Join(entry, name)
-	err = os.Rename(path, target)
-	var link *os.LinkError
-	if errors.As(err, &link) && isCrossDevice(link.Err) {
-		err = copyAndRemove(path, target)
-	}
-	if err != nil {
+	if err = relocate(path, target); err != nil {
 		// The entry is kept when it may hold the only copy of something.
 		if _, statErr := os.Lstat(path); statErr == nil {
 			err = errors.Join(err, os.RemoveAll(entry))
@@ -99,6 +100,87 @@ func Trash(path, trash string, now time.Time) (string, error) {
 		return "", err
 	}
 	return target, nil
+}
+
+// relocate moves a tree, also to another file system.
+func relocate(from, to string) error {
+	err := os.Rename(from, to)
+	var link *os.LinkError
+	if errors.As(err, &link) && isCrossDevice(link.Err) {
+		return copyAndRemove(from, to)
+	}
+	return err
+}
+
+// Trashed is an entry of the trash.
+type Trashed struct {
+	Entry   string // The folder of the entry in the trash.
+	Content string // What was deleted, inside the entry.
+	Origin  string // The path that it had.
+	Time    time.Time
+}
+
+// List returns the entries of the trash, the latest first. Folders that are
+// not entries are ignored.
+func List(trash string) ([]Trashed, error) {
+	folders, err := os.ReadDir(trash)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	var list []Trashed
+	for _, folder := range folders {
+		entry := filepath.Join(trash, folder.Name())
+		origin, err := os.ReadFile(filepath.Join(entry, originFile))
+		if err != nil {
+			continue
+		}
+		content, err := os.ReadDir(entry)
+		if err != nil {
+			continue
+		}
+		t := Trashed{Entry: entry, Origin: strings.TrimSuffix(string(origin), "\n")}
+		for _, e := range content {
+			if e.Name() != originFile {
+				t.Content = filepath.Join(entry, e.Name())
+			}
+		}
+		if t.Content == "" || !filepath.IsAbs(t.Origin) {
+			continue
+		}
+		// The name of the folder starts with the time of the deletion.
+		if name := folder.Name(); len(name) > len(timeLayout) {
+			t.Time, _ = time.ParseInLocation(timeLayout, name[:len(timeLayout)], time.Local)
+		}
+		list = append(list, t)
+	}
+	slices.SortFunc(list, func(a, b Trashed) int {
+		return cmp.Or(b.Time.Compare(a.Time), cmp.Compare(a.Origin, b.Origin))
+	})
+	return list, nil
+}
+
+// Restore puts an entry back where it was, creating the folders that are
+// missing. Nothing is replaced.
+func Restore(t Trashed) error {
+	if _, err := os.Lstat(t.Origin); err == nil {
+		return errors.New(i18n.T("files.exists", t.Origin))
+	}
+	if err := os.MkdirAll(filepath.Dir(t.Origin), 0o777); err != nil {
+		return err
+	}
+	if err := relocate(t.Content, t.Origin); err != nil {
+		return err
+	}
+	return os.RemoveAll(t.Entry)
+}
+
+// Purge removes an entry of the trash, for ever.
+func Purge(t Trashed) error {
+	return os.RemoveAll(t.Entry)
 }
 
 // inside reports whether path is dir or is contained in it.
@@ -146,7 +228,7 @@ func copyTree(from, to string) error {
 		case mode.IsRegular():
 			return copyFile(path, target, mode.Perm())
 		}
-		return fmt.Errorf("%s is a special file", path)
+		return errors.New(i18n.T("files.special", path))
 	})
 }
 

@@ -8,8 +8,11 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/aptecstudio/apcode/internal/i18n"
 )
 
 // The letters of the state of a file.
@@ -24,8 +27,8 @@ const (
 
 // The reasons why there is nothing to read.
 var (
-	ErrMissing       = errors.New("Git is not installed.")
-	ErrNotRepository = errors.New("This folder is not a git repository.")
+	ErrMissing       = i18n.Err("git.missing")
+	ErrNotRepository = i18n.Err("git.not_repository")
 )
 
 const (
@@ -68,6 +71,10 @@ type Info struct {
 	Upstream string
 	Ahead    int
 	Behind   int
+
+	// Operation is the command that stopped before finishing, such as
+	// "merge" or "rebase", or empty.
+	Operation string
 
 	Entries  []Entry
 	Log      []Commit
@@ -161,6 +168,9 @@ func Read(ctx context.Context, dir string) (*Info, error) {
 		return nil, err
 	}
 	info.parseStatus(out)
+	if info.Operation, err = operation(ctx, info.Root); err != nil {
+		return nil, err
+	}
 
 	// A repository with no commit has no history.
 	if out, err := output(ctx, info.Root, "", "log", "-n", strconv.Itoa(maxLog), "--no-show-signature",
@@ -179,6 +189,89 @@ func Read(ctx context.Context, dir string) (*Info, error) {
 	}
 	info.parseBranches(out)
 	return info, nil
+}
+
+// operation finds the command that is waiting to be continued or aborted.
+func operation(ctx context.Context, root string) (string, error) {
+	out, err := output(ctx, root, "", "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return "", err
+	}
+	dir := strings.TrimRight(out, "\r\n")
+	for _, mark := range []struct{ file, name string }{
+		{"rebase-merge", "rebase"},
+		{"rebase-apply", "rebase"},
+		{"MERGE_HEAD", "merge"},
+		{"CHERRY_PICK_HEAD", "cherry-pick"},
+		{"REVERT_HEAD", "revert"},
+	} {
+		if _, err := os.Stat(filepath.Join(dir, mark.file)); err == nil {
+			return mark.name, nil
+		}
+	}
+	return "", nil
+}
+
+// operations are the commands that can be continued or aborted.
+var operations = map[string]bool{"merge": true, "rebase": true, "cherry-pick": true, "revert": true}
+
+// Continue goes on with a stopped operation, after its conflicts are solved
+// and staged.
+func Continue(ctx context.Context, root, operation string) error {
+	if !operations[operation] {
+		return errors.New(i18n.T("git.nothing_to_continue"))
+	}
+	return run(ctx, root, operation, "--continue")
+}
+
+// Abort gives up a stopped operation and goes back to how things were before.
+func Abort(ctx context.Context, root, operation string) error {
+	if !operations[operation] {
+		return errors.New(i18n.T("git.nothing_to_abort"))
+	}
+	return run(ctx, root, operation, "--abort")
+}
+
+// Skip leaves out the step that stopped a rebase, a cherry-pick or a revert.
+// A merge has no step to leave out.
+func Skip(ctx context.Context, root, operation string) error {
+	if !operations[operation] || operation == "merge" {
+		return errors.New(i18n.T("git.nothing_to_skip"))
+	}
+	return run(ctx, root, operation, "--skip")
+}
+
+// Keep solves a conflicted file with one of its two versions and stages it.
+// Mine is the work of the person who stopped the operation, and the other one
+// comes from outside. In a rebase, the commits being applied are mine and the
+// branch they are applied onto is the other one, the opposite of the names
+// that git uses. A version in which the file does not exist deletes it.
+func Keep(ctx context.Context, root, operation, path string, mine bool) error {
+	if !operations[operation] {
+		return errors.New(i18n.T("git.nothing_to_solve"))
+	}
+	side, stage := "--ours", "2"
+	if mine == (operation == "rebase") {
+		side, stage = "--theirs", "3"
+	}
+	// The index holds a version of the file for each side that has it.
+	out, err := output(ctx, root, "", "ls-files", "-u", "--", path)
+	if err != nil {
+		return err
+	}
+	has := false
+	for _, line := range strings.Split(out, "\n") {
+		if fields := strings.Fields(line); len(fields) >= 3 && fields[2] == stage {
+			has = true
+		}
+	}
+	if !has {
+		return run(ctx, root, "rm", "-q", "--", path)
+	}
+	if err := run(ctx, root, "checkout", side, "--", path); err != nil {
+		return err
+	}
+	return Stage(ctx, root, path)
 }
 
 // parseStatus reads the output of "status --porcelain=v2 -z --branch".
@@ -312,6 +405,24 @@ func Create(ctx context.Context, root, message string) error {
 	return err
 }
 
+// MessagePath returns the file where the message of the next commit is
+// written, in the git directory of the working tree.
+func MessagePath(ctx context.Context, root string) (string, error) {
+	out, err := output(ctx, root, "", "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(strings.TrimRight(out, "\r\n"), "COMMIT_EDITMSG"), nil
+}
+
+// History returns the commits that changed a file, newest first, following
+// its renames.
+func History(ctx context.Context, root, path string) (string, error) {
+	out, err := output(ctx, root, "", "log", "--no-show-signature", "--follow", "--date=short",
+		"--pretty=format:%h  %ad  %an  %s", "--", path)
+	return limit(out), err
+}
+
 // Signs reports whether commits are signed, which may ask for a passphrase.
 func Signs(ctx context.Context, root string) bool {
 	out, err := output(ctx, root, "", "config", "--type=bool", "--get", "commit.gpgsign")
@@ -324,7 +435,7 @@ var diffOptions = []string{"--no-color", "--no-ext-diff", "--no-textconv"}
 
 func limit(text string) string {
 	if len(text) > maxDiff {
-		return text[:maxDiff] + "\n(the rest is too large to show)\n"
+		return text[:maxDiff] + "\n" + i18n.T("git.too_large") + "\n"
 	}
 	return text
 }
@@ -364,7 +475,7 @@ func Show(ctx context.Context, root, hash string) (string, error) {
 // checkName refuses the names that git does not accept for a branch.
 func checkName(ctx context.Context, root, name string) error {
 	if strings.HasPrefix(name, "-") || run(ctx, root, "check-ref-format", "--branch", name) != nil {
-		return errors.New("This is not a valid branch name.")
+		return errors.New(i18n.T("git.invalid_branch"))
 	}
 	return nil
 }
@@ -385,7 +496,7 @@ func Switch(ctx context.Context, root string, b Branch) error {
 	}
 	_, local, ok := strings.Cut(b.Name, "/")
 	if !ok {
-		return errors.New("This is not a remote branch.")
+		return errors.New(i18n.T("git.not_remote_branch"))
 	}
 	if err := checkName(ctx, root, local); err != nil {
 		return err

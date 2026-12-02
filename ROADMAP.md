@@ -88,25 +88,25 @@ is released when every phase is complete.
 
 ## Phase 5.1: refinements
 
-- [ ] Languages: built-in English, language packs installed in `locales/`,
+- [x] Languages: built-in English, language packs installed in `locales/`,
       system language detection, `--lang`, language settings and installation
       of a pack from them.
-- [ ] Italian language pack.
-- [ ] Git operations in dialogs, with an operations menu in the git panel and a
+- [x] Italian language pack.
+- [x] Git operations in dialogs, with an operations menu in the git panel and a
       context menu on files.
-- [ ] Commit message written in an editor tab, then confirmed in a dialog.
-- [ ] Continue, abort and skip a stopped operation, and keep one version of a
+- [x] Commit message written in an editor tab, then confirmed in a dialog.
+- [x] Continue, abort and skip a stopped operation, and keep one version of a
       conflicted file.
-- [ ] Cut every single line text that is too long with an ellipsis.
-- [ ] Test the behavior without git.
-- [ ] Select words and lines with two and three clicks.
-- [ ] Search and replace dialog: regular expressions, whole words and matches
+- [x] Cut every single line text that is too long with an ellipsis.
+- [x] Test the behavior without git.
+- [x] Select words and lines with two and three clicks.
+- [x] Search and replace dialog: regular expressions, whole words and matches
       across lines.
-- [ ] Selection and clipboard in text fields.
-- [ ] Trash window: restore, delete and empty.
-- [ ] Highlight scripts, styles, JSON, TypeScript and `style` attributes inside
+- [x] Selection and clipboard in text fields.
+- [x] Trash window: restore, delete and empty.
+- [x] Highlight scripts, styles, JSON, TypeScript and `style` attributes inside
       HTML.
-- [ ] Very long lines: warning, forced visual wrap and fast drawing.
+- [x] Very long lines: warning, forced visual wrap and fast drawing.
 
 ## Phase 6: settings
 

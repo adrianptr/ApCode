@@ -1,11 +1,11 @@
 package app
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/aptecstudio/apcode/internal/i18n"
 	"github.com/aptecstudio/apcode/internal/textfile"
 	"github.com/aptecstudio/apcode/internal/ui"
 )
@@ -45,12 +45,12 @@ func (a *App) save(d *document, then func()) {
 func (a *App) write(d *document, done func()) {
 	// A text that the encoding of the file cannot hold may become UTF-8.
 	if _, err := textfile.Encode(d.edit.Text(), d.format); err != nil {
-		a.ui.Message("Encoding", err.Error()+"\n\nSave the file as UTF-8?",
-			&ui.Button{Label: "Save as UTF-8", OnPress: func() {
+		a.ui.Message(i18n.T("save.encoding_title"), err.Error()+"\n\n"+i18n.T("save.encoding_text"),
+			&ui.Button{Label: i18n.T("save.as_utf8"), OnPress: func() {
 				d.format.Encoding = textfile.UTF8
 				a.write(d, done)
 			}},
-			&ui.Button{Label: "Cancel"})
+			&ui.Button{Label: i18n.T("button.cancel")})
 		return
 	}
 	if err := d.write(); err != nil {
@@ -62,15 +62,15 @@ func (a *App) write(d *document, done func()) {
 
 // conflictDialog asks what to do with a file changed by another program.
 func (a *App) conflictDialog(d *document, done func()) {
-	dialog := a.ui.Message("File Changed",
-		d.rel+" changed on disk after you opened it.\n\nOverwrite it with your text, or reload it and lose your changes?",
-		&ui.Button{Label: "Overwrite", OnPress: func() { a.write(d, done) }},
-		&ui.Button{Label: "Reload", OnPress: func() {
+	dialog := a.ui.Message(i18n.T("save.changed_title"),
+		i18n.T("save.changed_text", d.rel),
+		&ui.Button{Label: i18n.T("save.overwrite"), OnPress: func() { a.write(d, done) }},
+		&ui.Button{Label: i18n.T("save.reload"), OnPress: func() {
 			d.load()
 			d.dropDraft()
 			done()
 		}},
-		&ui.Button{Label: "Cancel"})
+		&ui.Button{Label: i18n.T("button.cancel")})
 	// Nothing is lost by pressing enter at once.
 	dialog.Default = 2
 	a.ui.Focus(dialog.Buttons[2])
@@ -122,8 +122,8 @@ func (a *App) confirmClose(docs []*document, proceed func()) {
 		return
 	}
 
-	text := "Save the changes to " + docs[0].rel + "?"
-	save := "Save"
+	text := i18n.T("save.ask_one", docs[0].rel)
+	save := i18n.T("button.save")
 	if len(docs) > 1 {
 		names := make([]string, 0, 5)
 		for i, d := range docs {
@@ -133,8 +133,8 @@ func (a *App) confirmClose(docs []*document, proceed func()) {
 			}
 			names = append(names, d.rel)
 		}
-		text = fmt.Sprintf("%d files have unsaved changes:\n%s", len(docs), strings.Join(names, "\n"))
-		save = "Save All"
+		text = i18n.T("save.ask_many", len(docs), strings.Join(names, "\n"))
+		save = i18n.T("menu.file.save_all")
 	}
 
 	answer := func(run func()) func() {
@@ -145,15 +145,15 @@ func (a *App) confirmClose(docs []*document, proceed func()) {
 			}
 		}
 	}
-	d := a.ui.Message("Unsaved Changes", text,
+	d := a.ui.Message(i18n.T("save.unsaved_title"), text,
 		&ui.Button{Label: save, OnPress: answer(func() { a.saveAll(docs, proceed) })},
-		&ui.Button{Label: "Discard", OnPress: answer(func() {
+		&ui.Button{Label: i18n.T("button.discard"), OnPress: answer(func() {
 			for _, d := range docs {
 				d.discard()
 			}
 			proceed()
 		})},
-		&ui.Button{Label: "Cancel", OnPress: answer(nil)})
+		&ui.Button{Label: i18n.T("button.cancel"), OnPress: answer(nil)})
 	d.OnCancel = answer(nil)
 	a.asking = true
 }

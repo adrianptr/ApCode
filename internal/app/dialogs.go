@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path"
 	"path/filepath"
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	"github.com/aptecstudio/apcode/internal/files"
+	"github.com/aptecstudio/apcode/internal/i18n"
 	"github.com/aptecstudio/apcode/internal/state"
 	"github.com/aptecstudio/apcode/internal/ui"
 )
@@ -36,10 +36,17 @@ func (s stack) Draw(c ui.Canvas) {
 	}
 }
 
+// newField returns a text field that uses the clipboard of the application.
+func (a *App) newField(text string) *ui.TextField {
+	f := ui.NewTextField(text)
+	f.Clipboard = &a.clipboard
+	return f
+}
+
 // prompt asks for a line of text. The dialog stays open, showing the error,
 // while accept fails.
 func (a *App) prompt(title, label, initial string, accept func(string) error) {
-	field := ui.NewTextField(initial)
+	field := a.newField(initial)
 	problem := &ui.Label{}
 	d := &ui.Dialog{
 		Title:  title,
@@ -52,7 +59,7 @@ func (a *App) prompt(title, label, initial string, accept func(string) error) {
 		},
 	}
 	d.Buttons = []*ui.Button{
-		{Label: "Ok", OnPress: func() {
+		{Label: i18n.T("button.ok"), OnPress: func() {
 			// The dialog is closed first, so that accept can move the focus
 			// and open other windows.
 			d.Close()
@@ -62,7 +69,7 @@ func (a *App) prompt(title, label, initial string, accept func(string) error) {
 				a.ui.Focus(field)
 			}
 		}},
-		{Label: "Cancel", OnPress: d.Close},
+		{Label: i18n.T("button.cancel"), OnPress: d.Close},
 	}
 	a.ui.Open(d)
 }
@@ -71,7 +78,7 @@ func (a *App) prompt(title, label, initial string, accept func(string) error) {
 func checkName(name string) error {
 	if name == "." || name == ".." || strings.ContainsAny(name, "/"+string(filepath.Separator)) ||
 		!filepath.IsLocal(name) {
-		return errors.New("This is not a valid name.")
+		return errors.New(i18n.T("dialog.invalid_name"))
 	}
 	return nil
 }
@@ -94,11 +101,11 @@ func (a *App) changed(p *project, rel string) {
 }
 
 func (a *App) newFileDialog() {
-	a.newDialog("New File", files.CreateFile, true)
+	a.newDialog(i18n.T("dialog.new_file"), files.CreateFile, true)
 }
 
 func (a *App) newFolderDialog() {
-	a.newDialog("New Folder", files.CreateDir, false)
+	a.newDialog(i18n.T("dialog.new_folder"), files.CreateDir, false)
 }
 
 func (a *App) newDialog(title string, create func(string) error, open bool) {
@@ -107,7 +114,7 @@ func (a *App) newDialog(title string, create func(string) error, open bool) {
 		return
 	}
 	dir := p.folder()
-	label := fmt.Sprintf("Name, inside %s/", path.Join(p.name, dir))
+	label := i18n.T("dialog.name_inside", path.Join(p.name, dir))
 	a.prompt(title, label, "", func(name string) error {
 		if err := checkName(name); err != nil {
 			return err
@@ -133,7 +140,7 @@ func (a *App) selected() (*project, *node, bool) {
 	}
 	n := p.tree.selection()
 	if n == p.tree.root {
-		a.ui.Message("Not Allowed", "Select a file or a folder inside the project.")
+		a.ui.Message(i18n.T("dialog.not_allowed"), i18n.T("dialog.select_inside"))
 		return nil, nil, false
 	}
 	return p, n, true
@@ -155,7 +162,7 @@ func (a *App) renameDialog() {
 		return
 	}
 	rel := n.rel
-	a.prompt("Rename", "New name of "+n.name, n.name, func(name string) error {
+	a.prompt(i18n.T("dialog.rename"), i18n.T("dialog.new_name_of", n.name), n.name, func(name string) error {
 		if err := checkName(name); err != nil {
 			return err
 		}
@@ -169,10 +176,10 @@ func (a *App) moveDialog() {
 		return
 	}
 	rel, name := n.rel, n.name
-	a.prompt("Move", "New path, from the root of the project", rel, func(target string) error {
+	a.prompt(i18n.T("dialog.move"), i18n.T("dialog.new_path"), rel, func(target string) error {
 		local := filepath.FromSlash(target)
 		if !filepath.IsLocal(local) {
-			return errors.New("The path must stay inside the project.")
+			return errors.New(i18n.T("dialog.path_inside"))
 		}
 		target = filepath.ToSlash(filepath.Clean(local))
 		// A folder as target means moving into it.
@@ -192,31 +199,37 @@ func (a *App) deleteDialog() {
 		return
 	}
 	rel := n.rel
-	what := "the file " + n.name
-	if n.dir {
-		what = "the folder " + n.name + " and everything in it"
-	}
+	unsaved := false
 	for _, d := range p.docs {
 		if d.modified() && within(rel, d.rel) {
-			what += ". Unsaved changes stay open in their tabs"
+			unsaved = true
 			break
 		}
 	}
-	permanently := &ui.Checkbox{Label: "Delete Permanently"}
+	question := i18n.T("delete.file", n.name)
+	switch {
+	case n.dir && unsaved:
+		question = i18n.T("delete.folder_unsaved", n.name)
+	case n.dir:
+		question = i18n.T("delete.folder", n.name)
+	case unsaved:
+		question = i18n.T("delete.file_unsaved", n.name)
+	}
+	permanently := &ui.Checkbox{Label: i18n.T("delete.permanently")}
 	d := &ui.Dialog{
-		Title:  "Delete",
+		Title:  i18n.T("delete.title"),
 		Width:  dialogWidth,
 		Height: 11,
 		Body: stack{
-			{&ui.Label{Text: "Delete " + what + "?"}, 2},
+			{&ui.Label{Text: question}, 2},
 			{permanently, 2},
-			{&ui.Label{Text: "Without this option it goes to the ApCode trash.", Secondary: true}, 2},
+			{&ui.Label{Text: i18n.T("delete.trash_note"), Secondary: true}, 2},
 		},
 		Default: 1,
 	}
-	cancel := &ui.Button{Label: "Cancel", OnPress: d.Close}
+	cancel := &ui.Button{Label: i18n.T("button.cancel"), OnPress: d.Close}
 	d.Buttons = []*ui.Button{
-		{Label: "Delete", OnPress: func() {
+		{Label: i18n.T("button.delete"), OnPress: func() {
 			d.Close()
 			a.remove(p, rel, permanently.Checked)
 		}},
@@ -256,7 +269,7 @@ func (a *App) goToDialog() {
 		return
 	}
 	d := p.document()
-	a.prompt("Go to Line", "Line, or line:column", "", func(s string) error {
+	a.prompt(i18n.T("goto.title"), i18n.T("goto.label"), "", func(s string) error {
 		lineText, columnText, hasColumn := strings.Cut(strings.TrimSpace(s), ":")
 		line, err := strconv.Atoi(lineText)
 		column := 1
@@ -264,7 +277,7 @@ func (a *App) goToDialog() {
 			column, err = strconv.Atoi(columnText)
 		}
 		if err != nil {
-			return errors.New("Write a number, such as 12 or 12:4.")
+			return errors.New(i18n.T("goto.invalid"))
 		}
 		d.edit.GoTo(line, column)
 		a.ui.Focus(d.handler())
@@ -273,26 +286,26 @@ func (a *App) goToDialog() {
 }
 
 func (a *App) editorSettingsDialog() {
-	autoSave := &ui.Checkbox{Label: "Auto Save", Checked: a.config.AutoSave}
-	softWrap := &ui.Checkbox{Label: "Soft Wrap", Checked: a.config.SoftWrap}
+	autoSave := &ui.Checkbox{Label: i18n.T("settings.auto_save"), Checked: a.config.AutoSave}
+	softWrap := &ui.Checkbox{Label: i18n.T("settings.soft_wrap"), Checked: a.config.SoftWrap}
 	d := &ui.Dialog{
-		Title:  "Editor Settings",
+		Title:  i18n.T("settings.editor_title"),
 		Width:  dialogWidth,
 		Height: 11,
 		Body: stack{
 			{autoSave, 1},
-			{&ui.Label{Text: "Files are saved a moment after you stop typing.", Secondary: true}, 2},
+			{&ui.Label{Text: i18n.T("settings.auto_save_note"), Secondary: true}, 2},
 			{softWrap, 1},
-			{&ui.Label{Text: "Long lines continue on the next row.", Secondary: true}, 1},
+			{&ui.Label{Text: i18n.T("settings.soft_wrap_note"), Secondary: true}, 1},
 		},
 	}
 	d.Buttons = []*ui.Button{
-		{Label: "Save", OnPress: func() {
+		{Label: i18n.T("button.save"), OnPress: func() {
 			d.Close()
 			a.config.AutoSave = autoSave.Checked
 			a.setWrap(softWrap.Checked)
 		}},
-		{Label: "Cancel", OnPress: d.Close},
+		{Label: i18n.T("button.cancel"), OnPress: d.Close},
 	}
 	a.ui.Open(d)
 }
@@ -311,9 +324,9 @@ func (a *App) setWrap(wrap bool) {
 }
 
 func (a *App) openDialog() {
-	a.prompt("Open Project", "Folder", "", func(folder string) error {
+	a.prompt(i18n.T("open.title"), i18n.T("open.label"), "", func(folder string) error {
 		if folder == "" {
-			return errors.New("Write the path of a folder.")
+			return errors.New(i18n.T("open.invalid"))
 		}
 		root, err := resolve(folder)
 		if err != nil {
@@ -336,19 +349,19 @@ func (a *App) settingsDialog() {
 		a.report(err)
 		return
 	}
-	inProject := &ui.Checkbox{Label: "Store the Session in .apcode", Checked: config.SessionInProject}
+	inProject := &ui.Checkbox{Label: i18n.T("project_settings.session"), Checked: config.SessionInProject}
 	d := &ui.Dialog{
-		Title:  "Project Settings",
+		Title:  i18n.T("project_settings.title"),
 		Width:  dialogWidth,
 		Height: 11,
 		Body: stack{
-			{&ui.Label{Text: "Project: " + p.name}, 2},
+			{&ui.Label{Text: i18n.T("project_settings.project", p.name)}, 2},
 			{inProject, 2},
-			{&ui.Label{Text: "You may want to add .apcode/ to .gitignore.", Secondary: true}, 2},
+			{&ui.Label{Text: i18n.T("project_settings.gitignore"), Secondary: true}, 2},
 		},
 	}
 	d.Buttons = []*ui.Button{
-		{Label: "Save", OnPress: func() {
+		{Label: i18n.T("button.save"), OnPress: func() {
 			d.Close()
 			config := state.ProjectConfig{SessionInProject: inProject.Checked}
 			err := a.store.SaveProjectConfig(p.root, config)
@@ -360,7 +373,7 @@ func (a *App) settingsDialog() {
 			}
 			a.changed(p, p.tree.selection().rel)
 		}},
-		{Label: "Cancel", OnPress: d.Close},
+		{Label: i18n.T("button.cancel"), OnPress: d.Close},
 	}
 	a.ui.Open(d)
 }

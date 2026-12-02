@@ -3,6 +3,7 @@ package ui
 import (
 	"strings"
 
+	"github.com/aptecstudio/apcode/internal/i18n"
 	"github.com/aptecstudio/apcode/internal/input"
 	"github.com/aptecstudio/apcode/internal/width"
 )
@@ -50,8 +51,8 @@ func (p *Poll) init() {
 			p.choose(len(p.Options))
 		}
 	}}
-	p.ok = Button{Label: "Ok", OnPress: p.submit}
-	p.skip = Button{Label: "Skip", OnPress: p.cancel}
+	p.ok = Button{Label: i18n.T("button.ok"), OnPress: p.submit}
+	p.skip = Button{Label: i18n.T("button.skip"), OnPress: p.cancel}
 }
 
 // choose marks the choice at index i.
@@ -162,7 +163,7 @@ func (p *Poll) Draw(c Canvas) {
 	c.LineBox(c.Bounds().Inset(1, 0), c.Base())
 	c.separator(1, h-3, w-2, c.Base())
 	if p.Title != "" {
-		c.Text(3, 1, truncate(p.Title, text), c.Base())
+		c.Text(3, 1, Ellipsis(p.Title, text), c.Base())
 	}
 	for i := range shown {
 		c.Text(3, 2+i, question[i], c.Base())
@@ -195,9 +196,9 @@ func (p *Poll) Draw(c Canvas) {
 	}
 
 	other := row(len(p.Options))
-	label := p.mark(len(p.Options)) + "Other: "
+	label := p.mark(len(p.Options)) + i18n.T("poll.other")
 	if len(p.Options) == 0 {
-		label = "Answer: "
+		label = i18n.T("poll.answer")
 	}
 	other.Text(0, 0, label, other.Base())
 	ow, oh := other.Size()
@@ -220,7 +221,9 @@ type pollItem struct {
 // Draw shows the option.
 func (i *pollItem) Draw(c Canvas) {
 	focused := c.Interactive(i)
-	c.Text(0, 0, i.poll.mark(i.index)+i.poll.Options[i.index], focusStyle(c, focused))
+	mark := i.poll.mark(i.index)
+	w, _ := c.Size()
+	c.Text(0, 0, mark+Ellipsis(i.poll.Options[i.index], max(w-width.String(mark), 0)), focusStyle(c, focused))
 }
 
 // Handle chooses the option. With a single choice, enter also answers.

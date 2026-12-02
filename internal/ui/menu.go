@@ -158,15 +158,31 @@ func (m *MenuBar) click(x int, u *UI) {
 	}
 }
 
-// popup is an open drop-down menu.
+// popup is an open menu: a drop-down menu of the bar, or a context menu with
+// items of its own, which has no bar.
 type popup struct {
 	ui       *UI
 	bar      *MenuBar
 	index    int
-	selected int // The selected item, or -1.
+	own      []MenuItem // The items of a context menu.
+	at       Rect       // Where a context menu was asked, on the screen.
+	selected int        // The selected item, or -1.
+}
+
+// ContextMenu opens a menu with the given items at a position of the screen.
+func (u *UI) ContextMenu(x, y int, items []MenuItem) {
+	if p, ok := u.top().widget.(*popup); ok {
+		u.Close(p)
+	}
+	p := &popup{ui: u, own: items, at: Rect{X: x, Y: y}, selected: -1}
+	p.move(1)
+	u.Open(p)
 }
 
 func (p *popup) items() []MenuItem {
+	if p.bar == nil {
+		return p.own
+	}
 	return p.bar.Menus[p.index].Items
 }
 
@@ -204,6 +220,12 @@ func (p *popup) Bounds(w, h int) Rect {
 		inner = max(inner, n)
 	}
 	r := Rect{Y: 1, W: min(inner+4, w), H: min(len(p.items())+2, max(h-1, 0))}
+	if p.bar == nil {
+		// A context menu starts where it was asked, and moves to fit.
+		r.X = max(min(p.at.X, w-r.W), 0)
+		r.Y = max(min(p.at.Y, h-r.H), 0)
+		return r
+	}
 	if p.index < len(p.bar.starts) {
 		r.X = max(min(p.bar.starts[p.index], w-r.W), 0)
 	}
@@ -273,22 +295,25 @@ func (p *popup) Handle(ev input.Event) bool {
 	if !ok {
 		return false
 	}
-	n := len(p.bar.Menus)
+	n := 0
+	if p.bar != nil {
+		n = len(p.bar.Menus)
+	}
 	switch {
 	case isKey(k, input.KeyUp):
 		p.move(-1)
 	case isKey(k, input.KeyDown):
 		p.move(1)
-	case isKey(k, input.KeyLeft):
+	case isKey(k, input.KeyLeft) && n > 0:
 		p.bar.Open(p.ui, (p.index+n-1)%n)
-	case isKey(k, input.KeyRight):
+	case isKey(k, input.KeyRight) && n > 0:
 		p.bar.Open(p.ui, (p.index+1)%n)
 	case isKey(k, input.KeyEnter):
 		p.run(p.selected)
 	case isKey(k, input.KeyEscape), isKey(k, input.KeyF10):
 		p.ui.Close(p)
 	case k.Code == input.KeyRune && k.Mod == input.Alt:
-		return p.bar.shortcut(k, p.ui)
+		return p.bar != nil && p.bar.shortcut(k, p.ui)
 	case k.Code == input.KeyRune && k.Mod&^input.Shift == 0:
 		labels := make([]string, len(p.items()))
 		for i, item := range p.items() {
@@ -323,7 +348,7 @@ func (p *popup) run(i int) {
 // Outside closes the menu, or opens the one whose title was clicked.
 func (p *popup) Outside(m input.Mouse) {
 	p.ui.Close(p)
-	if m.Y == 0 {
+	if p.bar != nil && m.Y == 0 {
 		starts := p.bar.starts
 		// A click on the title of this menu only closes it.
 		if p.index < len(starts) && m.X >= starts[p.index] &&
@@ -336,5 +361,8 @@ func (p *popup) Outside(m input.Mouse) {
 
 // Hints describes the keys of an open menu.
 func (p *popup) Hints() []Hint {
+	if p.bar == nil {
+		return []Hint{{"up/down", "select"}, {"enter", "run"}, {"esc", "close"}}
+	}
 	return []Hint{{"up/down", "select"}, {"left/right", "menu"}, {"enter", "run"}, {"esc", "close"}}
 }

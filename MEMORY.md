@@ -402,6 +402,149 @@ earlier entries, these replace them.
 - The direct keys of the git panel (`s`, `u`, `a`, `d`, `x`, `b` and `space`)
   are removed: its actions are in the menus.
 
+### 2026-12-02: languages embedded in HTML
+
+- A `script` element is highlighted from its `type` and `lang` attributes:
+  JSON for `type` values that contain `json`, TypeScript for `lang` values
+  `ts`, `tsx` and `typescript` or a `type` that contains `typescript`.
+  JavaScript, `module` and an empty `type` stay JavaScript. Any other `type`
+  (for example `text/template`) is not highlighted.
+- The attribute value is read only when it ends on the same line as its
+  start, quoted or not.
+- A `style` attribute is highlighted as CSS declarations, also when it spans
+  several lines. Other attributes stay plain strings.
+- Reason: decision of the human.
+
+### 2026-12-02: texts that are too long
+
+- A single line text that does not fit is cut at its end and takes three
+  dots (`ui.Ellipsis`). Paths are cut in the middle, keeping their start and
+  their end (`ui.Middle`). This replaces the cut at the start that the git
+  panel used for paths.
+- It applies to list items, tree names, commit summaries, branch names, tab
+  and project names, dialog and frame titles, poll titles and options, and
+  check box and radio labels. Buttons and menus are not cut.
+- Reason: decision of the human.
+
+### 2026-12-02: very long lines
+
+- A line is very long when it has more than 10,000 characters. The bytes are
+  checked first, and the characters are counted only for lines of 10,000 to
+  40,000 bytes. The highlighting keeps its own limit of 10,000 bytes.
+- A very long line is always wrapped on the screen, even when soft wrap is
+  off, and only that line: the others keep the setting. The text and the
+  setting are not changed.
+- The warning is a note in the status bar, `long line, wrapped`, while the
+  cursor is on such a line. There is no dialog.
+- Characters are laid out in chunks of 1024, so only the parts that are
+  looked at are measured.
+- Reason: decision of the human.
+
+### 2026-12-02: search and replace dialog
+
+- The dialog is centered like the others and stays open until it is closed.
+  This replaces the 2026-11-30 choice that it moves so as not to cover the
+  match.
+- Keys stay as recorded on 2026-11-30: `enter` finds the next match (from the
+  replacement field it replaces), `shift+enter` finds the previous one, and
+  `alt+enter` adds a line to the field. `f3` and `shift+f3` work from
+  anywhere in the dialog.
+- Find and Replace are fields of three rows, so a pattern and its replacement
+  can have several lines. One dialog has both fields; `ctrl+r` starts in the
+  replacement.
+- The text is searched as a whole. In a regular expression `^` and `$` stand
+  for the start and the end of every line, `.` does not match a line break,
+  and `\s` and negated classes do.
+- A whole word is checked on a side only when the match starts or ends with a
+  letter, a digit or an underscore. In a regular expression it is limited
+  with `\b` on both sides.
+- Reason: decision of the human.
+
+### 2026-12-02: stopped operations and conflicted files
+
+- Skip is offered for a rebase, a cherry-pick and a revert, after asking. A
+  merge has nothing to skip, so it has no Skip button.
+- Enter on a conflicted file, while an operation is stopped, opens a dialog
+  with `Keep Mine`, `Keep Incoming`, `Edit` and `Cancel`. When the file menu
+  is built, one of its items opens the same dialog.
+- Mine is the work of the person who stopped the operation: the current branch
+  in a merge, a cherry-pick or a revert, and the commit being applied in a
+  rebase. Incoming is the other side. git swaps its own `ours` and `theirs`
+  in a rebase, so ApCode chooses the side from the operation.
+- Keeping a side in which the file does not exist deletes the file. The side
+  is looked for in the index, because the messages of git are translated.
+- The buttons of the git panel are one cell apart when they fit, and touch
+  when they do not.
+- Reason: decision of the human.
+
+### 2026-12-02: git menus and the commit message
+
+- The git panel has the `Operations` button instead of the message field and
+  the Commit, Push, Pull, Continue, Abort and Skip buttons. Its menu has
+  Commit, Stage All, Fetch, Push, Pull, New Branch, Refresh, Continue, Abort
+  and Skip. The last three are disabled unless an operation is stopped, and
+  Skip also for a merge. The Git menu of the menu bar lists the same items
+  after the actions on the selected file.
+- Enter or a right click on a file of the panel opens its menu: Stage or
+  Unstage, Diff, Discard (only for changes that are not staged), Open, Copy
+  Path and Show History. Enter on a branch or a commit works as before.
+- The menu of a conflicted file, while an operation is stopped, starts with
+  Keep Mine and Keep Incoming. Each one asks first, saying where the two
+  versions come from, so the dialog `Resolve Conflict` of 2026-12-02 is now
+  this confirmation. Enter on such a file no longer shows the diff directly.
+- Copy Path copies the path from the root of the repository. Open refuses a
+  file outside the project. Show History opens a read only tab with
+  `git log --follow` for the file: hash, date, author and summary.
+- The direct keys of the panel are removed, as decided on 2026-11-30.
+- Commit opens the tab `Commit message`, for the file `COMMIT_EDITMSG` in the
+  git directory. A new message starts with an empty line and comments that
+  list the staged files. Closing the tab (and answering the question about
+  unsaved changes) removes the comment lines. An empty message cancels the
+  commit; otherwise a dialog shows the message with Commit, Edit and Cancel.
+  Edit opens the tab again with the text as it was left.
+- The tab of the message is not part of the drafts, and nothing is recovered
+  for it. A commit needs staged changes before the tab opens.
+- A menu can open anywhere with `ContextMenu` of the user interface package.
+  It has no bar, so left and right do nothing, and it moves to fit the screen.
+- Reason: decisions of the human.
+
+### 2026-12-02: how the languages work
+
+- Every text of the interface has a symbolic key in lower case, with dots and
+  underscores (`git.stage_all`), asked for with `i18n.T(key, values...)`. The
+  English texts are in `internal/i18n/en.json`, embedded in the program. A
+  pack is a JSON file with `language` (the code), `name` (in that language)
+  and `texts`. A text that a pack lacks is English, and an unknown key shows
+  itself. Packs are not given other keys than the program has.
+- Texts that take values use `%s`, `%d` and so on, with `%[2]s` to change the
+  order. A pack text that takes other values than the English one is left out
+  when the pack is read, and the installer says how many were left out.
+- Short hints and the titles of commands are written in English in the code
+  and translated when drawn, under the key `hint.` followed by the English
+  words (`hint.find next`). This avoids a key for each of the many lists of
+  keys. A hint that has no text is shown as written.
+- Errors that are compared with `errors.Is` (`git.ErrNotRepository`, the
+  errors of `textfile` and of the search) are `i18n.Err(key)`, which is
+  translated when the message is read.
+- The language is chosen with the option `--lang`, then the language in the
+  settings (`language` in `config.json`, empty to follow the system), then the
+  system: `LC_ALL`, `LC_MESSAGES`, `LANGUAGE` and `LANG`, and the locale of the
+  user on Windows. `C` and `POSIX` mean no language. A system language with no
+  pack is English. An option or a setting for a pack that is not installed is
+  an error, and with the setting the program starts in English.
+- Packs are in the `locales/` folder inside the settings folder, named after
+  their code (`it.json`). Settings, Language lists the system language,
+  English and the installed packs, and applies the choice at once, also to the
+  menus and to the titles that were already drawn. Install asks for the path of
+  a file, checks it, and copies it. A pack for `en` is refused.
+- The repository has the Italian pack in `locales/it.json`, and the release
+  archives include `locales/*.json`. A test checks that it has every text of
+  the program, takes the same values, and uses sentence case.
+- A test reads the source and checks that every key used has an English text,
+  that no text is unused, and that every hint has its text.
+- Reason: decisions of the human (symbolic keys, JSON, the Language dialog
+  with Install). The hints are the agent's choice, to keep the change small.
+
 ## Conventions
 
 - Repository content is in English. Conversations follow the human's

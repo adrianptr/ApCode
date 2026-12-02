@@ -9,15 +9,32 @@ import (
 	"github.com/aptecstudio/apcode/internal/width"
 )
 
+// Clipboard keeps the text copied.
+type Clipboard interface {
+	Get() string
+	Set(string)
+}
+
+type memoryClipboard struct{ text string }
+
+func (c *memoryClipboard) Get() string  { return c.text }
+func (c *memoryClipboard) Set(s string) { c.text = s }
+
+// sharedClipboard is used by the fields that are not given another one.
+var sharedClipboard memoryClipboard
+
 // TextField is a one line text input. Given three rows or more, it is shown
 // inside a box.
 type TextField struct {
 	Placeholder string // Shown while the field is empty.
 	OnChange    func(string)
+	Clipboard   Clipboard // Where copies go, instead of one of this package.
 
 	text   []rune
-	cursor int // The index in text.
-	scroll int // The index of the first character shown.
+	anchor int  // The other end of the selection, when selected is set.
+	marked bool // Whether there is a selection.
+	cursor int  // The index in text.
+	scroll int  // The index of the first character shown.
 }
 
 // NewTextField returns a field that holds the given text.
@@ -34,7 +51,7 @@ func (f *TextField) Text() string {
 
 // SetText replaces the content and puts the cursor at the end.
 func (f *TextField) SetText(s string) {
-	f.text, f.cursor, f.scroll = nil, 0, 0
+	f.text, f.cursor, f.scroll, f.marked = nil, 0, 0, false
 	f.insert(s)
 }
 
@@ -80,7 +97,42 @@ func (f *TextField) previousWord(i int) int {
 	return i
 }
 
-// insert adds text at the cursor. Line breaks and tabs become spaces, and
+// selection returns the selected range, and false when nothing is selected.
+func (f *TextField) selection() (start, end int, ok bool) {
+	if !f.marked || f.anchor == f.cursor {
+		return f.cursor, f.cursor, false
+	}
+	return min(f.anchor, f.cursor), max(f.anchor, f.cursor), true
+}
+
+// Selected returns the selected text.
+func (f *TextField) Selected() string {
+	start, end, _ := f.selection()
+	return string(f.text[start:end])
+}
+
+// move puts the cursor at i, extending the selection or dropping it.
+func (f *TextField) move(i int, selecting bool) {
+	if selecting && !f.marked {
+		f.anchor = f.cursor
+	}
+	f.cursor, f.marked = i, selecting
+}
+
+// remove deletes the characters between two positions.
+func (f *TextField) remove(start, end int) {
+	f.text = slices.Delete(f.text, start, end)
+	f.cursor, f.marked = start, false
+}
+
+func (f *TextField) clipboard() Clipboard {
+	if f.Clipboard != nil {
+		return f.Clipboard
+	}
+	return &sharedClipboard
+}
+
+// insert replaces the selection with text. Line breaks and tabs become spaces, and
 // other control characters are dropped.
 func (f *TextField) insert(s string) {
 	s = strings.NewReplacer("\n", " ", "\t", " ").Replace(strings.TrimRight(s, "\r\n"))
@@ -90,6 +142,10 @@ func (f *TextField) insert(s string) {
 			runes = append(runes, r)
 		}
 	}
+	if start, end, ok := f.selection(); ok {
+		f.remove(start, end)
+	}
+	f.marked = false
 	f.text = slices.Insert(f.text, f.cursor, runes...)
 	f.cursor += len(runes)
 }
@@ -101,16 +157,18 @@ func (f *TextField) Handle(ev input.Event) bool {
 	case input.Paste:
 		f.insert(ev.Text)
 	case input.Mouse:
-		if ev.Action != input.Press || ev.Button != input.ButtonLeft {
-			return false
+		if ev.Button != input.ButtonLeft || ev.Action != input.Press && ev.Action != input.Drag {
+			return ev.Button == input.ButtonLeft
 		}
-		x := 0
-		for f.cursor = f.scroll; f.cursor < len(f.text); f.cursor = f.next(f.cursor) {
-			x += width.Rune(f.text[f.cursor])
+		at, x := f.scroll, 0
+		for ; at < len(f.text); at = f.next(at) {
+			x += width.Rune(f.text[at])
 			if x > ev.X {
 				break
 			}
 		}
+		// A drag selects from where the button was pressed.
+		f.move(at, ev.Action == input.Drag || ev.Mod&input.Shift != 0)
 	case input.Key:
 		if !f.handleKey(ev) {
 			return false
@@ -126,34 +184,55 @@ func (f *TextField) Handle(ev input.Event) bool {
 }
 
 func (f *TextField) handleKey(k input.Key) bool {
-	switch {
-	case k.Code == input.KeyRune && k.Mod&(input.Ctrl|input.Alt) == 0:
+	start, end, selected := f.selection()
+	selecting := k.Mod&input.Shift != 0
+	switch mod := k.Mod &^ input.Shift; {
+	case k.Code == input.KeyRune && mod == 0:
 		f.insert(string(k.Rune))
-	case k.Mod == input.Ctrl && k.Code == input.KeyLeft:
-		f.cursor = f.previousWord(f.cursor)
-	case k.Mod == input.Ctrl && k.Code == input.KeyRight:
-		f.cursor = f.nextWord(f.cursor)
-	case k.Mod == input.Ctrl && k.Code == input.KeyBackspace,
-		k.Mod == input.Ctrl && k.Code == input.KeyRune && k.Rune == 'w':
-		start := f.previousWord(f.cursor)
-		f.text = slices.Delete(f.text, start, f.cursor)
-		f.cursor = start
-	case k.Mod != 0:
+	case mod == input.Ctrl && k.Code == input.KeyLeft:
+		f.move(f.previousWord(f.cursor), selecting)
+	case mod == input.Ctrl && k.Code == input.KeyRight:
+		f.move(f.nextWord(f.cursor), selecting)
+	case mod == input.Ctrl && k.Code == input.KeyBackspace,
+		mod == input.Ctrl && k.Code == input.KeyRune && k.Rune == 'w':
+		if !selected {
+			start = f.previousWord(f.cursor)
+		}
+		f.remove(start, end)
+	case mod == input.Ctrl && k.Code == input.KeyRune && k.Rune == 'a':
+		f.anchor, f.cursor, f.marked = 0, len(f.text), true
+	// With nothing selected, copy and cut are left to others.
+	case mod == input.Ctrl && k.Code == input.KeyRune && k.Rune == 'c' && selected:
+		f.clipboard().Set(f.Selected())
+	case mod == input.Ctrl && k.Code == input.KeyRune && k.Rune == 'x' && selected:
+		f.clipboard().Set(f.Selected())
+		f.remove(start, end)
+	case mod == input.Ctrl && k.Code == input.KeyRune && k.Rune == 'v':
+		f.insert(f.clipboard().Get())
+	case mod != 0:
 		return false
+	case k.Code == input.KeyLeft && selected && !selecting:
+		f.move(start, false)
+	case k.Code == input.KeyRight && selected && !selecting:
+		f.move(end, false)
 	case k.Code == input.KeyLeft:
-		f.cursor = f.previous(f.cursor)
+		f.move(f.previous(f.cursor), selecting)
 	case k.Code == input.KeyRight:
-		f.cursor = f.next(f.cursor)
+		f.move(f.next(f.cursor), selecting)
 	case k.Code == input.KeyHome:
-		f.cursor = 0
+		f.move(0, selecting)
 	case k.Code == input.KeyEnd:
-		f.cursor = len(f.text)
+		f.move(len(f.text), selecting)
 	case k.Code == input.KeyBackspace:
-		start := f.previous(f.cursor)
-		f.text = slices.Delete(f.text, start, f.cursor)
-		f.cursor = start
+		if !selected {
+			start = f.previous(f.cursor)
+		}
+		f.remove(start, end)
 	case k.Code == input.KeyDelete:
-		f.text = slices.Delete(f.text, f.cursor, f.next(f.cursor))
+		if !selected {
+			end = f.next(f.cursor)
+		}
+		f.remove(start, end)
 	default:
 		return false
 	}
@@ -191,6 +270,11 @@ func (f *TextField) Draw(c Canvas) {
 		c.Text(0, 0, f.Placeholder, dim)
 	} else {
 		c.Text(0, 0, string(f.text[f.scroll:]), style)
+	}
+	if start, end, ok := f.selection(); ok && focused && end > f.scroll {
+		start = max(start, f.scroll)
+		x := width.String(string(f.text[f.scroll:start]))
+		c.Text(x, 0, string(f.text[start:end]), c.Theme().Selection)
 	}
 	if focused {
 		c.SetCursor(width.String(string(f.text[f.scroll:f.cursor])), 0)

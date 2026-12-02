@@ -209,7 +209,7 @@ func (f *Frame) Draw(c Canvas) {
 		c.Box(c.Bounds(), lines)
 	}
 	if f.Title != "" && w > 4 {
-		text := truncate(f.Title, w-4)
+		text := Ellipsis(f.Title, w-4)
 		c.Sub(Rect{X: 1, W: width.String(text) + 2, H: 1}).Text(0, 0, " "+text+" ", title)
 	}
 }
