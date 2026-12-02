@@ -600,6 +600,47 @@ earlier entries, these replace them.
   problems with the path of each setting. Saving refuses settings that are not
   valid. The messages are translated, and the paths of the settings are not.
 
+### 2026-12-02: agents and the terminal (phase 7)
+
+All of these are decisions of the human, taken before the phase starts, unless
+a line says that it is the agent's proposal.
+
+- The `http` backend has two adapters behind one interface: the Messages API
+  of Anthropic, with streaming and tools, and the OpenAI compatible Chat
+  Completions, which also cover Ollama, LM Studio, OpenRouter and similar
+  services. The endpoint of the profile chooses the service. Agent's proposal:
+  the profile gets a `protocol` field (`anthropic` or `openai`) to say which
+  adapter to use, because an address does not always tell. Standard library
+  only.
+- The `process` backend speaks the Agent Client Protocol (JSON-RPC over stdin
+  and stdout), with ApCode as the client: the agent asks ApCode to read and
+  write files (through the open editors), to ask for permissions, and to show
+  its edits as diffs. A protocol of our own and a raw terminal for the agent
+  were both refused.
+- There is an integrated terminal panel, in this phase. It sits in the bottom
+  row next to the agents, opens and closes with a key like the other sections,
+  and can be put side by side with other panels. It needs a pseudo terminal on
+  every system, with `golang.org/x/sys` (allowed) for Windows.
+- Conversations are saved per agent and per project in the folder of the
+  user, `os.UserConfigDir()/apcode/conversations/`, as JSON lines, and never in
+  the repository. A setting can keep them in the project instead, as the
+  session can. Without it, nothing of a conversation is ever in a commit.
+- A change proposed by an agent opens as a read only tab of differences with
+  Apply and Reject. Apply makes it an undoable change in the editor of the
+  file, which is opened in a tab and saved by the user like any other change.
+  When the permission to write is `allow`, the change is applied without
+  asking, and its diff stays in the history of the conversation.
+- A command of an agent runs in the integrated terminal, in the folder of the
+  project, after a confirmation. The permission `run` of the profile can be set
+  to `allow` in the settings, and then it does not ask. The agent receives the
+  output, cut at a limit, and the exit code. The time limit of the profile
+  applies. The environment variables named by `credentials_env` of the
+  profiles are not passed to the command.
+- The agents of a project are in its session: opening the project opens them
+  again, with their conversation, and closing the panel of one stops it, asking
+  first if it is working. At exit every agent is stopped. A new agent is made
+  from a profile, with an entry of the menu and a key (agent's proposal).
+
 ## Conventions
 
 - Repository content is in English. Conversations follow the human's
@@ -612,7 +653,9 @@ earlier entries, these replace them.
 
 - The terminal layer has been run only on Linux (pseudo-terminal). Windows
   and macOS have been checked by cross-compilation and still need a run of
-  `cmd/termdemo` on real machines.
-- Which agent backends to support first: HTTP providers (which ones), and
-  which command-line agents for the external process backend.
-- Whether to include an integrated terminal panel.
+  `cmd/termdemo` on real machines. The same holds for the pseudo terminal of
+  the integrated terminal.
+- Which command line agents are tried first with the Agent Client Protocol,
+  and how ApCode finds them (the `command` of the profile, as now).
+- The details of the tool set that ApCode gives to the agents of the `http`
+  backend, and of the limits that apply to each tool.

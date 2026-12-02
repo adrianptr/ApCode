@@ -121,15 +121,20 @@ is released when every phase is complete.
 ## Phase 7: agent runtime
 
 - [ ] Agent interface and lifecycle: start, stop, cancel, restart.
-- [ ] HTTP backends with streaming (standard library only).
-- [ ] External process backend for command-line agents.
+- [ ] HTTP backends with streaming (standard library only): the Anthropic
+      Messages API and the OpenAI compatible Chat Completions.
+- [ ] External process backend for command-line agents, with the Agent Client
+      Protocol.
+- [ ] Integrated terminal panel, with a pseudo terminal on every system.
 - [ ] Tool set: read file, list directory, search, propose edit, write file,
       run command, open file in the editor, ask a poll.
 - [ ] Permission checks and approval prompts for writes and commands.
 - [ ] Diff preview before applying edits.
 - [ ] Agent panels side by side, from one to many, each closable.
 - [ ] Polls from agents rendered as interactive dialogs.
-- [ ] Conversation history per agent and per project.
+- [ ] Conversation history per agent and per project, kept in the folder of
+      the user.
+- [ ] Agents of a project reopened from its session.
 
 ## Phase 8: multi-agent coordination
 
