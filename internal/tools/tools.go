@@ -48,6 +48,9 @@ const (
 	OutsideProject
 	// RunCommand asks to run a command.
 	RunCommand
+	// AgentPermission asks to allow what an agent wants to do with its own
+	// tools. Detail says what.
+	AgentPermission
 )
 
 // Request asks the user to allow something.

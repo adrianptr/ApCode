@@ -27,6 +27,18 @@ func (a *App) keyFor(p settings.Profile) (string, bool) {
 	return a.keys.Lookup(keyAccount(p))
 }
 
+// otherKeyVariables lists the variables of the keys of the other profiles, which
+// a program started for a profile does not get.
+func (a *App) otherKeyVariables(p settings.Profile) []string {
+	var names []string
+	for _, other := range a.config.Agents.Profiles {
+		if other.CredentialsEnv != "" && other.CredentialsEnv != p.CredentialsEnv {
+			names = append(names, other.CredentialsEnv)
+		}
+	}
+	return names
+}
+
 // askKey asks the user for the key of a profile, and keeps it. Then is called
 // with the key, or with false when the user gives none.
 func (a *App) askKey(p settings.Profile, then func(key string, ok bool)) {

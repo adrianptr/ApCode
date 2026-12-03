@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aptecstudio/apcode/internal/agent"
 	"github.com/aptecstudio/apcode/internal/settings"
 	"github.com/aptecstudio/apcode/internal/tools"
 )
@@ -250,4 +251,48 @@ func TestAgentToolCancelClosesTheDialog(t *testing.T) {
 		t.Error("a cancelled call went on")
 	}
 	h.reject("Allow Once")
+}
+
+func TestAgentActivityAndPermission(t *testing.T) {
+	started := fakeBackend(t)
+	h := start(t)
+	h.profiles("web")
+	h.press("f4")
+	ag := (*started)[0]
+	h.typeText("go")
+	h.press("enter")
+
+	// The tool calls of an agent that runs its own tools show as blocks, and the
+	// updates of one call change the same block.
+	ag.events <- agent.Event{Turn: ag.turn, Kind: agent.Activity, Call: 1, Title: "edit a.txt", Text: "-old\n+new", State: agent.ToolRunning}
+	h.draw()
+	h.expect("edit a.txt (running)", "+new")
+	ag.events <- agent.Event{Turn: ag.turn, Kind: agent.Activity, Call: 1, Title: "edit a.txt", Text: "-old\n+newer", State: agent.ToolDone}
+	h.draw()
+	h.expect("edit a.txt (done)", "+newer")
+	h.reject("edit a.txt (running)", "+new\n")
+
+	// A permission that the agent asks for has its own window.
+	c := h.callPermission(ag.tools, "edit: Edit a.txt")
+	h.pumpUntilText("Permission")
+	h.expect("web asks for permission", "edit: Edit a.txt", "Allow Once")
+	h.press("shift+tab", "shift+tab", "enter")
+	h.pump(func() bool {
+		select {
+		case <-c:
+			return true
+		default:
+			return false
+		}
+	})
+}
+
+// callPermission asks the user for a permission, in the goroutine of an agent.
+func (h *harness) callPermission(set *tools.Set, detail string) chan tools.Decision {
+	out := make(chan tools.Decision, 1)
+	go func() {
+		d, _ := set.Permission(context.Background(), detail, "k:"+detail)
+		out <- d
+	}()
+	return out
 }

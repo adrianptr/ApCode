@@ -26,6 +26,9 @@ const (
 	Error
 	// Info is a note for the conversation that does not belong to an answer.
 	Info
+	// Activity shows what the agent does with a tool of its own: a block of the
+	// conversation, which later events with the same Call update.
+	Activity
 )
 
 // Event is what an agent tells the interface. The events of a turn carry its
@@ -35,6 +38,11 @@ type Event struct {
 	Kind Kind
 	Text string
 	Err  error
+	// The next fields are for Activity events: the number of the call, the title of
+	// the block, and how it is going (ToolRunning, ToolDone or ToolFailed).
+	Call  int
+	Title string
+	State int
 }
 
 // Agent is a running agent. The methods can be called from the goroutine of
@@ -61,6 +69,9 @@ type Env struct {
 	// Key is the key of the service, from the environment, the key store or the
 	// memory of the session. It is empty when the profile needs none.
 	Key string
+	// HideEnv lists the environment variables that a program started for the
+	// agent must not get: the keys of the other profiles.
+	HideEnv []string
 	// History is the conversation so far, for an agent that starts again: the
 	// messages of the user and the answers, without the tools.
 	History []Message

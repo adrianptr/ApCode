@@ -123,7 +123,7 @@ is released when every phase is complete.
 - [x] Agent interface and lifecycle: start, stop, cancel, restart.
 - [x] HTTP backends with streaming (standard library only): the Anthropic
       Messages API and the OpenAI compatible Chat Completions.
-- [ ] External process backend for command-line agents, with the Agent Client
+- [x] External process backend for command-line agents, with the Agent Client
       Protocol.
 - [x] Integrated terminal panel, with a pseudo terminal on every system.
 - [x] Tool set: read file, list directory, search, propose edit, write file,

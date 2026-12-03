@@ -92,6 +92,8 @@ func (h *agentHost) Approve(ctx context.Context, r tools.Request) (tools.Decisio
 			title, text = i18n.T("agents.approve_outside_title"), i18n.T("agents.approve_outside", name, detail)
 		case tools.ReadFiles:
 			title, text = i18n.T("agents.approve_read_title"), i18n.T("agents.approve_read", name, detail)
+		case tools.AgentPermission:
+			title, text = i18n.T("agents.approve_agent_title"), i18n.T("agents.approve_agent", name, detail)
 		}
 		reply := func(d tools.Decision) func() { return func() { answer <- d } }
 		dialog = h.a.ui.Message(title, text,

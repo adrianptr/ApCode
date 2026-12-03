@@ -37,6 +37,9 @@ type agentPanel struct {
 	closing bool // Whether the panel is being closed, so that the end of the agent is expected.
 	height  int  // The rows of the conversation, as last drawn.
 	calls   int  // The tool calls so far, to number the ones of a new agent.
+	// eventBase is the number of the calls before the current agent, so that the
+	// calls of its events do not meet those of an agent that ran before.
+	eventBase int
 }
 
 func (a *App) newAgentPanel(p *project, profile settings.Profile) *agentPanel {
@@ -70,10 +73,11 @@ func (g *agentPanel) start() {
 
 // launch starts the agent with its key.
 func (g *agentPanel) launch(key string) {
+	g.eventBase = g.calls
 	set, err := g.newToolSet()
 	var ag agent.Agent
 	if err == nil {
-		env := agent.Env{Tools: set, Root: g.p.root, Key: key}
+		env := agent.Env{Tools: set, Root: g.p.root, Key: key, HideEnv: g.p.app.otherKeyVariables(g.profile)}
 		for _, m := range g.conv.Messages() {
 			if m.Role == agent.User || m.Role == agent.Assistant {
 				env.History = append(env.History, m)
@@ -153,6 +157,10 @@ func (g *agentPanel) handle(ev agent.Event) {
 		g.status = agentReady
 	case agent.Info:
 		g.conv.Add(agent.Note, ev.Text)
+	case agent.Activity:
+		call := g.eventBase + ev.Call
+		g.calls = max(g.calls, call)
+		g.conv.Activity(call, ev.Title, ev.Text, ev.State)
 	}
 }
 

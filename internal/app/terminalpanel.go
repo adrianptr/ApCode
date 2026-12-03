@@ -42,27 +42,7 @@ type terminalPanel struct {
 // shellCommand splits the setting of the shell into the program and its
 // arguments. Double quotes keep spaces together, as in a path.
 func shellCommand(setting string) (string, []string) {
-	var fields []string
-	var current strings.Builder
-	quoted, started := false, false
-	for _, r := range setting {
-		switch {
-		case r == '"':
-			quoted, started = !quoted, true
-		case (r == ' ' || r == '\t') && !quoted:
-			if started {
-				fields = append(fields, current.String())
-				current.Reset()
-				started = false
-			}
-		default:
-			current.WriteRune(r)
-			started = true
-		}
-	}
-	if started {
-		fields = append(fields, current.String())
-	}
+	fields := pty.SplitCommand(setting)
 	if len(fields) == 0 {
 		return pty.DefaultShell(), nil
 	}

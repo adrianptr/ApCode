@@ -41,6 +41,33 @@ type Process interface {
 	Close() error
 }
 
+// SplitCommand cuts a command line in its words. Double quotes keep spaces
+// together, as in a path; there are no other quotes and no escapes.
+func SplitCommand(line string) []string {
+	var fields []string
+	var current strings.Builder
+	quoted, started := false, false
+	for _, r := range line {
+		switch {
+		case r == '"':
+			quoted, started = !quoted, true
+		case (r == ' ' || r == '\t') && !quoted:
+			if started {
+				fields = append(fields, current.String())
+				current.Reset()
+				started = false
+			}
+		default:
+			current.WriteRune(r)
+			started = true
+		}
+	}
+	if started {
+		fields = append(fields, current.String())
+	}
+	return fields
+}
+
 // Environment returns the variables for a program that runs in a terminal: the
 // given ones, or those of ApCode, with the ones that tell the program what the
 // terminal is.

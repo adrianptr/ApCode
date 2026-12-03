@@ -885,6 +885,39 @@ Decisions of the human, taken before the block starts.
   use in a window, and runs the login that the agent asks for, opening the
   address that the agent gives in the browser when there is one, or else
   showing it to copy.
+- As built (process backend): package `internal/acp`, protocol version 1, one
+  JSON message on each line. ApCode tells the agent that it offers
+  `fs.readTextFile`, `fs.writeTextFile` and `terminal`. The files go through
+  `Set.ReadText` and `Set.WriteText` (same perimeter, `write` permission and
+  diff review as the tools of the model; a file that is not there gives the
+  error -32002). The terminals are `Set.StartTerminal` (pseudo terminal, the
+  `run` permission and its approval); the `env` that an agent asks for in
+  `terminal/create` is not used. The requests of permission of the agent show
+  as the window Permission (Allow Once, Allow for This Session, Deny) and
+  choose among the options of the agent by their kind; Session picks
+  `allow_always`, and a cancelled turn answers what is waiting with the
+  outcome `cancelled`. The tool calls of the agent are shown as blocks of the
+  conversation (event kind `agent.Activity`), with the diffs and the output of
+  its terminals.
+- Login: when `session/new` fails with -32000, ApCode logs in with an `agent`
+  method of those that the agent lists, asking which with a poll when there are
+  several, and shows the addresses that the agent writes on its error output.
+  The agent opens the browser by itself. The methods of the kind `terminal` are
+  not supported (ApCode does not say it has `auth.terminal`), and ApCode never
+  opens an address by itself. This replaces the idea of opening the address in
+  the browser, which the protocol gives no way to receive.
+- Restart: a program that ends is started again up to three times in a row
+  (after a second); a turn that was running gets an error. A restart opens a
+  new session and does not carry the conversation to the agent, because the
+  protocol does it only for agents that can load a session. After three
+  failures the agent ends, with the last lines of its error output. A program
+  that cannot be started at all is not tried again.
+- Cancel: the agent is told with `session/cancel`, and the next message waits
+  until the agent ends the old turn (at most ten seconds).
+- Tested with a small agent of the tests, which is the test program itself in a
+  mode. Real agents are to be tried by hand. The way to start Gemini CLI, and
+  the adapters for Claude and Codex, were not checked: the documents that
+  were read did not give the commands.
 - Tests: a small ACP agent of the tests covers the protocol. Real agents are
   tried by hand with the user.
 
