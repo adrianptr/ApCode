@@ -55,10 +55,20 @@ type Session struct {
 	HideGit      bool `json:"hide_git,omitempty"`
 	HideAgents   bool `json:"hide_agents,omitempty"`
 
+	// Agents are the panels of the agents that were open, to open again.
+	Agents []AgentRef `json:"agents,omitempty"`
+
 	ExplorerWidth   int `json:"explorer_width,omitempty"`
 	GitWidth        int `json:"git_width,omitempty"`
 	AgentsHeight    int `json:"agents_height,omitempty"`
 	TerminalsHeight int `json:"terminals_height,omitempty"`
+}
+
+// AgentRef names an agent panel of a session: its profile, and the
+// conversation that it holds, which is empty while it has no message.
+type AgentRef struct {
+	Profile      string `json:"profile"`
+	Conversation string `json:"conversation,omitempty"`
 }
 
 // Store reads and writes the state. Dir is the configuration folder of ApCode

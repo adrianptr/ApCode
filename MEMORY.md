@@ -944,6 +944,15 @@ Decisions of the human, taken before the block starts.
   that are not open (date, profile, first words) to open in a new panel or to
   delete. Closing a panel keeps its conversation in the history. The 50 most
   recent are kept for each project; older ones are deleted.
+- As built: package `internal/history`; identifiers look like
+  `<days>-<time>-<random>` and are checked before they are used as a file name,
+  because a session kept in the project folder could come from a cloned
+  repository. A line that was cut at the end of a file is left out when it is
+  read. `state.Session` has `agents` (profile and conversation). The panel
+  keeps what is settled (`agentPanel.record`), and everything when it closes;
+  a tool that was still running is kept as failed. The conversation of a panel
+  without messages is not referred to in the session. The History window does
+  not list the open conversations.
 
 ## Conventions
 

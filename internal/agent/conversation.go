@@ -36,6 +36,13 @@ type Conversation struct {
 	revision int
 }
 
+// Load replaces the conversation with messages that were kept.
+func (c *Conversation) Load(messages []Message) {
+	c.messages = append([]Message(nil), messages...)
+	c.open = false
+	c.revision++
+}
+
 // Messages returns the messages. The caller must not change them.
 func (c *Conversation) Messages() []Message {
 	return c.messages

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/aptecstudio/apcode/internal/history"
 	"github.com/aptecstudio/apcode/internal/i18n"
 	"github.com/aptecstudio/apcode/internal/input"
 	"github.com/aptecstudio/apcode/internal/settings"
@@ -33,7 +34,8 @@ type project struct {
 	docs []*document // One for each tab.
 	find *finder
 
-	config settings.Project // The settings of the project, which change the editor.
+	config  settings.Project // The settings of the project, which change the editor.
+	history history.Folder   // The saved conversations of its agents.
 
 	git          *gitPanel
 	agentPanel   *placeholder // Stands for the agents when there is none.
@@ -57,6 +59,7 @@ func newProject(a *App, root string) *project {
 		tabs:       &ui.TabStrip{},
 		agentPanel: &placeholder{},
 	}
+	p.history = history.Open(a.store.Dir, root)
 	p.tree = newTree(a, root, p.openFile)
 	p.find = newFinder(p)
 	p.git = newGitPanel(p)
@@ -228,6 +231,13 @@ func (p *project) session() state.Session {
 		AgentsHeight:    p.agentsPane.Size,
 		TerminalsHeight: p.terminalsPane.Size,
 	}
+	for _, g := range p.agents {
+		ref := state.AgentRef{Profile: g.profile.Name}
+		if len(g.conv.Messages()) > 0 {
+			ref.Conversation = g.log.ID()
+		}
+		s.Agents = append(s.Agents, ref)
+	}
 	for i, d := range p.docs {
 		// Differences are not restored.
 		if d.diff != nil {
@@ -278,6 +288,7 @@ func (p *project) restore(s state.Session) {
 	p.explorer.Hidden = s.HideExplorer
 	p.gitPane.Hidden = s.HideGit
 	p.hideBottom = s.HideAgents
+	p.reopenAgents(s.Agents)
 	p.arrange()
 	for _, size := range []struct {
 		pane  *ui.Pane
@@ -287,6 +298,38 @@ func (p *project) restore(s state.Session) {
 			size.pane.Size = max(size.saved, size.pane.Min)
 		}
 	}
+}
+
+// historyKept is how many conversations of a project are kept, besides those
+// that are open.
+const historyKept = 50
+
+// reopenAgents opens again the panels of a session. They show their
+// conversation, and the agent starts with the first message.
+func (p *project) reopenAgents(refs []state.AgentRef) {
+	for _, ref := range refs {
+		profile, ok := p.app.config.Agents.Profile(ref.Profile)
+		if !ok {
+			continue
+		}
+		g := p.app.newAgentPanel(p, profile)
+		if ref.Conversation != "" && history.ValidID(ref.Conversation) {
+			// A conversation that cannot be read leaves an empty panel.
+			if log, msgs, err := p.history.Resume(ref.Conversation); err == nil {
+				g.log, g.saved = log, len(msgs)
+				g.conv.Load(msgs)
+			}
+		}
+		g.lazy, g.status = true, agentIdle
+		p.agents = append(p.agents, g)
+		p.panels = append(p.panels, g)
+		p.lastAgent = g
+	}
+	inUse := map[string]bool{}
+	for _, g := range p.agents {
+		inUse[g.log.ID()] = true
+	}
+	p.history.Prune(historyKept, inUse)
 }
 
 // editorArea shows the tabs and the active file.

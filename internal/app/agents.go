@@ -234,5 +234,11 @@ func (a *App) agentItems() []ui.MenuItem {
 		ui.MenuItem{Label: i18n.T("agents.cancel"), Disabled: notWorking, Run: act(func(_ *project, g *agentPanel) { g.cancel() })},
 		ui.MenuItem{Label: i18n.T("agents.restart"), Disabled: noAgent, Run: act(func(_ *project, g *agentPanel) { g.restart() })},
 		ui.MenuItem{Label: i18n.T("agents.close"), Disabled: noAgent, Run: act(func(p *project, g *agentPanel) { a.closeAgent(p, g) })},
+		ui.MenuItem{Separator: true},
+		ui.MenuItem{Label: i18n.T("agents.history"), Disabled: noProject, Run: func() {
+			if p := a.current(); p != nil {
+				a.historyDialog(p)
+			}
+		}},
 	)
 }

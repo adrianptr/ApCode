@@ -7,6 +7,7 @@ import (
 
 	"github.com/aptecstudio/apcode/internal/agent"
 	"github.com/aptecstudio/apcode/internal/editor"
+	"github.com/aptecstudio/apcode/internal/history"
 	"github.com/aptecstudio/apcode/internal/i18n"
 	"github.com/aptecstudio/apcode/internal/input"
 	"github.com/aptecstudio/apcode/internal/settings"
@@ -20,6 +21,7 @@ const (
 	agentReady   agentStatus = iota // Waiting for a message.
 	agentWorking                    // Answering.
 	agentStopped                    // Not running.
+	agentIdle                       // Opened again with its conversation, and not started.
 )
 
 // agentPanel is the panel of one agent: its conversation, and the box where
@@ -40,10 +42,16 @@ type agentPanel struct {
 	// eventBase is the number of the calls before the current agent, so that the
 	// calls of its events do not meet those of an agent that ran before.
 	eventBase int
+	log       *history.Log // Where the conversation is kept.
+	saved     int          // How many messages are in the file.
+	lazy      bool         // Whether the agent starts with the first message.
+	// pendingSend says that the message in the box goes to the agent as soon as it
+	// starts.
+	pendingSend bool
 }
 
 func (a *App) newAgentPanel(p *project, profile settings.Profile) *agentPanel {
-	g := &agentPanel{p: p, profile: profile, input: a.newTextBox()}
+	g := &agentPanel{p: p, profile: profile, input: a.newTextBox(), log: p.history.New(profile.Name)}
 	g.view = &transcript{g: g}
 	g.input.Keys = []ui.Hint{{Key: "enter", Text: "send"}, {Key: "alt+enter", Text: "new line"}}
 	g.input.Submit = func(bool) { g.send() }
@@ -67,7 +75,9 @@ func (g *agentPanel) start() {
 	a.askKey(g.profile, func(key string, ok bool) {
 		if ok && g.agent == nil && !g.closing && slices.Contains(g.p.agents, g) {
 			g.launch(key)
+			return
 		}
+		g.pendingSend = false
 	})
 }
 
@@ -86,12 +96,18 @@ func (g *agentPanel) launch(key string) {
 		ag, err = agent.New(g.profile, env)
 	}
 	if err != nil {
-		g.agent, g.status = nil, agentStopped
+		g.agent, g.status, g.pendingSend = nil, agentStopped, false
 		g.conv.Add(agent.Note, err.Error())
+		g.record(false)
 		return
 	}
 	g.agent, g.status = ag, agentReady
 	g.pump(ag)
+	// A message that waited for the agent to start goes now.
+	if g.pendingSend {
+		g.pendingSend = false
+		g.send()
+	}
 }
 
 // pump hands the events of an agent to the interface. The tests have no loop
@@ -162,6 +178,7 @@ func (g *agentPanel) handle(ev agent.Event) {
 		g.calls = max(g.calls, call)
 		g.conv.Activity(call, ev.Title, ev.Text, ev.State)
 	}
+	g.record(false)
 }
 
 // ended handles an agent that stopped by itself.
@@ -171,6 +188,7 @@ func (g *agentPanel) ended() {
 	}
 	g.agent, g.status = nil, agentStopped
 	g.conv.Add(agent.Note, i18n.T("agents.stopped_note"))
+	g.record(false)
 }
 
 // send gives the message in the box to the agent.
@@ -178,6 +196,11 @@ func (g *agentPanel) send() {
 	text := strings.TrimSpace(g.input.Text())
 	switch {
 	case text == "":
+		return
+	case g.lazy:
+		// The agent starts now, and the message goes when it is ready.
+		g.lazy, g.pendingSend = false, true
+		g.start()
 		return
 	case g.agent == nil:
 		g.conv.Add(agent.Note, i18n.T("agents.not_running"))
@@ -188,6 +211,7 @@ func (g *agentPanel) send() {
 	}
 	g.turn++
 	g.conv.Add(agent.User, text)
+	g.record(false)
 	if err := g.agent.Send(g.turn, text); err != nil {
 		g.conv.Add(agent.Note, err.Error())
 		return
@@ -208,6 +232,7 @@ func (g *agentPanel) cancel() {
 	g.conv.Close()
 	g.conv.Add(agent.Note, i18n.T("agents.cancelled"))
 	g.status = agentReady
+	g.record(false)
 }
 
 // stop ends the agent.
@@ -217,17 +242,46 @@ func (g *agentPanel) stop() {
 		g.agent.Stop()
 	}
 	g.agent = nil
+	g.record(true)
 }
 
 // restart stops the agent and starts it again, keeping the conversation.
 func (g *agentPanel) restart() {
 	g.stop()
 	g.closing = false
+	g.lazy, g.pendingSend = false, false
 	g.turn++
 	g.conv.Close()
 	g.start()
 	if g.agent != nil {
 		g.conv.Add(agent.Note, i18n.T("agents.restarted"))
+	}
+}
+
+// record keeps in the file the messages that are settled: a complete answer, a
+// note, a block of a tool that ended. An answer that is arriving, or a tool that
+// runs, holds back what comes after it. With force, everything is kept, as when
+// the panel closes.
+func (g *agentPanel) record(force bool) {
+	msgs := g.conv.Messages()
+	for g.saved < len(msgs) {
+		m := msgs[g.saved]
+		if !force {
+			arriving := m.Role == agent.Assistant && g.saved == len(msgs)-1 && g.conv.Writing()
+			if arriving || m.Role == agent.Tool && m.State == agent.ToolRunning {
+				return
+			}
+		}
+		if m.Role == agent.Tool && m.State == agent.ToolRunning {
+			m.State = agent.ToolFailed
+		}
+		if err := g.log.Append(m); err != nil {
+			// The conversation goes on, and the user hears of it once.
+			g.saved = len(msgs)
+			g.p.app.report(err)
+			return
+		}
+		g.saved++
 	}
 }
 
@@ -238,6 +292,8 @@ func (g *agentPanel) statusWord() string {
 		return i18n.T("agents.status.working")
 	case agentStopped:
 		return i18n.T("agents.status.stopped")
+	case agentIdle:
+		return i18n.T("agents.status.idle")
 	}
 	return i18n.T("agents.status.ready")
 }

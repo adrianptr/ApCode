@@ -132,9 +132,9 @@ is released when every phase is complete.
 - [x] Diff preview before applying edits.
 - [x] Agent panels side by side, from one to many, each closable.
 - [x] Polls from agents rendered as interactive dialogs.
-- [ ] Conversation history per agent and per project, kept in the folder of
+- [x] Conversation history per agent and per project, kept in the folder of
       the user.
-- [ ] Agents of a project reopened from its session.
+- [x] Agents of a project reopened from its session.
 
 ## Phase 8: multi-agent coordination
 
