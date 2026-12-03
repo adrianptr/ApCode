@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/aptecstudio/apcode/internal/agent"
@@ -51,10 +52,28 @@ func (a *App) newAgentPanel(p *project, profile settings.Profile) *agentPanel {
 // start runs the agent of the profile. When it cannot, the panel says why, and
 // the agent can be started again with Restart.
 func (g *agentPanel) start() {
+	a := g.p.app
+	key, ok := a.keyFor(g.profile)
+	if ok {
+		g.launch(key)
+		return
+	}
+	// The key is asked for in a window, and the agent starts when it is given.
+	g.agent, g.status = nil, agentStopped
+	g.conv.Add(agent.Note, i18n.T("key.needed", g.profile.Name, g.profile.CredentialsEnv))
+	a.askKey(g.profile, func(key string, ok bool) {
+		if ok && g.agent == nil && !g.closing && slices.Contains(g.p.agents, g) {
+			g.launch(key)
+		}
+	})
+}
+
+// launch starts the agent with its key.
+func (g *agentPanel) launch(key string) {
 	set, err := g.newToolSet()
 	var ag agent.Agent
 	if err == nil {
-		env := agent.Env{Tools: set, Root: g.p.root}
+		env := agent.Env{Tools: set, Root: g.p.root, Key: key}
 		for _, m := range g.conv.Messages() {
 			if m.Role == agent.User || m.Role == agent.Assistant {
 				env.History = append(env.History, m)

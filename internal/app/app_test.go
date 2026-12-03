@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"github.com/aptecstudio/apcode/internal/secrets"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -58,6 +59,8 @@ func newHarness(t *testing.T, store state.Store, roots ...string) *harness {
 		t.Fatal(err)
 	}
 	a.inline = true
+	// The tests never reach the key store of the machine.
+	a.keys = secrets.New(&memoryKeys{keys: map[string]string{}})
 	for _, root := range roots {
 		if err := a.open(root); err != nil {
 			// Settings that are not valid are reported, as the program does.

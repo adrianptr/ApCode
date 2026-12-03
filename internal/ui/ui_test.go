@@ -691,3 +691,28 @@ func TestContextMenu(t *testing.T) {
 		t.Errorf("the menu stayed:\n%s", s.text())
 	}
 }
+
+func TestMaskedTextField(t *testing.T) {
+	f := NewTextField("")
+	f.Mask = '*'
+	clip := &memoryClipboard{}
+	f.Clipboard = clip
+	s := newHarness(t, New(f), 20, 1)
+	s.typeText("secret")
+	s.draw()
+	if !s.has("******") || s.has("secret") {
+		t.Errorf("the text is not hidden:\n%s", s.text())
+	}
+	if f.Text() != "secret" {
+		t.Errorf("text %q", f.Text())
+	}
+	// A hidden text cannot be copied, but can be cut away.
+	s.press("ctrl+a", "ctrl+c")
+	if clip.Get() != "" {
+		t.Errorf("clipboard %q", clip.Get())
+	}
+	s.press("ctrl+x")
+	if clip.Get() != "" || f.Text() != "" {
+		t.Errorf("clipboard %q, text %q", clip.Get(), f.Text())
+	}
+}

@@ -14,6 +14,7 @@ import (
 type agentsSection struct {
 	list                           *ui.List
 	add, edit, remove, makeDefault *ui.Button
+	setKey, forgetKey              *ui.Button
 }
 
 func newAgentsSection(s *settingsDialog) *agentsSection {
@@ -25,6 +26,27 @@ func newAgentsSection(s *settingsDialog) *agentsSection {
 		if i := a.list.Selected; i >= 0 && i < len(s.g.Agents.Profiles) {
 			s.g.Agents.Default = s.g.Agents.Profiles[i].Name
 			a.refresh(s)
+		}
+	}}
+	selected := func() (settings.Profile, bool) {
+		i := a.list.Selected
+		if i < 0 || i >= len(s.g.Agents.Profiles) {
+			return settings.Profile{}, false
+		}
+		return s.g.Agents.Profiles[i], true
+	}
+	a.setKey = &ui.Button{OnPress: func() {
+		if p, ok := selected(); ok {
+			if p.CredentialsEnv == "" {
+				s.a.ui.Message(i18n.T("key.title", p.Name), i18n.T("key.no_variable", p.Name))
+				return
+			}
+			s.a.askKey(p, func(string, bool) {})
+		}
+	}}
+	a.forgetKey = &ui.Button{OnPress: func() {
+		if p, ok := selected(); ok {
+			s.a.forgetKey(p)
 		}
 	}}
 	a.list.OnActivate = func(i int) { a.openProfile(s, i) }
@@ -52,6 +74,8 @@ func (a *agentsSection) load(s *settingsDialog) {
 	a.edit.Label = i18n.T("settings.agents.edit")
 	a.remove.Label = i18n.T("button.delete")
 	a.makeDefault.Label = i18n.T("settings.agents.default")
+	a.setKey.Label = i18n.T("settings.agents.set_key")
+	a.forgetKey.Label = i18n.T("settings.agents.forget_key")
 	a.refresh(s)
 }
 
@@ -62,12 +86,14 @@ func (a *agentsSection) draw(s *settingsDialog, c ui.Canvas) {
 	if len(s.g.Agents.Profiles) == 0 {
 		c.Text(0, 0, i18n.T("settings.agents.none"), c.Secondary())
 	} else {
-		(&ui.Frame{Body: a.list}).Draw(c.Sub(ui.Rect{W: w, H: max(h-2, 0)}))
+		(&ui.Frame{Body: a.list}).Draw(c.Sub(ui.Rect{W: w, H: max(h-3, 0)}))
 	}
-	x := 0
-	for _, b := range []*ui.Button{a.add, a.edit, a.remove, a.makeDefault} {
-		b.Draw(c.Sub(ui.Rect{X: x, Y: max(h-1, 0), W: b.Width(), H: 1}))
-		x += b.Width() + 1
+	for row, buttons := range [][]*ui.Button{{a.add, a.edit, a.remove, a.makeDefault}, {a.setKey, a.forgetKey}} {
+		x := 0
+		for _, b := range buttons {
+			b.Draw(c.Sub(ui.Rect{X: x, Y: max(h-2+row, 0), W: b.Width(), H: 1}))
+			x += b.Width() + 1
+		}
 	}
 }
 

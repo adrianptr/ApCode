@@ -29,6 +29,9 @@ type TextField struct {
 	Placeholder string // Shown while the field is empty.
 	OnChange    func(string)
 	Clipboard   Clipboard // Where copies go, instead of one of this package.
+	// Mask, when not zero, is shown in place of every character, as in the field
+	// of a secret. A masked field cannot be copied from.
+	Mask rune
 
 	text   []rune
 	anchor int  // The other end of the selection, when selected is set.
@@ -203,9 +206,13 @@ func (f *TextField) handleKey(k input.Key) bool {
 		f.anchor, f.cursor, f.marked = 0, len(f.text), true
 	// With nothing selected, copy and cut are left to others.
 	case mod == input.Ctrl && k.Code == input.KeyRune && k.Rune == 'c' && selected:
-		f.clipboard().Set(f.Selected())
+		if f.Mask == 0 {
+			f.clipboard().Set(f.Selected())
+		}
 	case mod == input.Ctrl && k.Code == input.KeyRune && k.Rune == 'x' && selected:
-		f.clipboard().Set(f.Selected())
+		if f.Mask == 0 {
+			f.clipboard().Set(f.Selected())
+		}
 		f.remove(start, end)
 	case mod == input.Ctrl && k.Code == input.KeyRune && k.Rune == 'v':
 		f.insert(f.clipboard().Get())
@@ -239,6 +246,14 @@ func (f *TextField) handleKey(k input.Key) bool {
 	return true
 }
 
+// shown returns what is drawn for some characters of the text.
+func (f *TextField) shown(runes []rune) string {
+	if f.Mask == 0 {
+		return string(runes)
+	}
+	return strings.Repeat(string(f.Mask), len(runes))
+}
+
 // Draw shows the part of the text around the cursor.
 func (f *TextField) Draw(c Canvas) {
 	w, h := c.Size()
@@ -257,7 +272,7 @@ func (f *TextField) Draw(c Canvas) {
 
 	// Keep the cursor, which takes one cell, inside the field.
 	f.scroll = min(f.scroll, f.cursor)
-	for f.scroll < f.cursor && width.String(string(f.text[f.scroll:f.cursor])) >= w {
+	for f.scroll < f.cursor && width.String(f.shown(f.text[f.scroll:f.cursor])) >= w {
 		f.scroll = f.next(f.scroll)
 	}
 
@@ -269,14 +284,14 @@ func (f *TextField) Draw(c Canvas) {
 		}
 		c.Text(0, 0, f.Placeholder, dim)
 	} else {
-		c.Text(0, 0, string(f.text[f.scroll:]), style)
+		c.Text(0, 0, f.shown(f.text[f.scroll:]), style)
 	}
 	if start, end, ok := f.selection(); ok && focused && end > f.scroll {
 		start = max(start, f.scroll)
-		x := width.String(string(f.text[f.scroll:start]))
-		c.Text(x, 0, string(f.text[start:end]), c.Theme().Selection)
+		x := width.String(f.shown(f.text[f.scroll:start]))
+		c.Text(x, 0, f.shown(f.text[start:end]), c.Theme().Selection)
 	}
 	if focused {
-		c.SetCursor(width.String(string(f.text[f.scroll:f.cursor])), 0)
+		c.SetCursor(width.String(f.shown(f.text[f.scroll:f.cursor])), 0)
 	}
 }

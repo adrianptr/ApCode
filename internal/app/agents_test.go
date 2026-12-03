@@ -19,6 +19,7 @@ type fakeAgent struct {
 	stopped   bool
 	failSend  error
 	tools     *tools.Set
+	key       string
 }
 
 func (f *fakeAgent) Send(turn int, text string) error {
@@ -49,7 +50,7 @@ func fakeBackend(t *testing.T) *[]*fakeAgent {
 	t.Helper()
 	var started []*fakeAgent
 	restore := agent.Register(settings.BackendHTTP, func(p settings.Profile, env agent.Env) (agent.Agent, error) {
-		f := &fakeAgent{profile: p, events: make(chan agent.Event, 64), tools: env.Tools}
+		f := &fakeAgent{profile: p, events: make(chan agent.Event, 64), tools: env.Tools, key: env.Key}
 		started = append(started, f)
 		return f, nil
 	})

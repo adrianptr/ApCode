@@ -58,6 +58,9 @@ type Env struct {
 	Tools *tools.Set
 	// Root is the folder of the project.
 	Root string
+	// Key is the key of the service, from the environment, the key store or the
+	// memory of the session. It is empty when the profile needs none.
+	Key string
 	// History is the conversation so far, for an agent that starts again: the
 	// messages of the user and the answers, without the tools.
 	History []Message

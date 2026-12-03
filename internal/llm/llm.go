@@ -131,9 +131,12 @@ type backend struct {
 
 // New starts an agent for a profile of the http backend.
 func New(p settings.Profile, env agent.Env) (agent.Agent, error) {
-	key, err := settings.Secret(p)
-	if err != nil {
-		return nil, err
+	key := env.Key
+	if key == "" {
+		var err error
+		if key, err = settings.Secret(p); err != nil {
+			return nil, err
+		}
 	}
 	if strings.TrimSpace(p.Model) == "" {
 		return nil, errors.New(i18n.T("llm.no_model"))

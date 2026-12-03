@@ -63,6 +63,7 @@ Planned (see [ROADMAP.md](ROADMAP.md)):
 - Blue and black themes, switchable at runtime
 - Every section of the screen can be hidden
 - Keyboard and mouse support
+- Keys for the agents from an environment variable, the key store of the system or a window that asks (never written in a file)
 - Tools for the agents, with permissions of deny, ask or allow: read and search files, edits shown as a diff to apply or reject, commands that wait for approval, git, and questions to the user
 - Integrated terminal panels in a full-width row below the agents, with a real terminal emulator
 - Interface in English, with language packs: Italian is the first one
@@ -212,6 +213,7 @@ read or written back.
 | `internal/pty` | Programs in a pseudo terminal: Linux, macOS and ConPTY on Windows |
 | `internal/agent` | The agent interface, its events and conversations |
 | `internal/llm` | The HTTP backends: Anthropic Messages and OpenAI compatible Chat Completions, with streaming and tools |
+| `internal/secrets` | Keys of the agents: the key store of the system, with a copy in memory for the session |
 | `internal/tools` | The tools of the agents: files, search, edits, commands, git, polls |
 | `internal/i18n` | Texts of the interface, languages and language packs |
 | `internal/app` | Main screen, projects, folder tree and open files |

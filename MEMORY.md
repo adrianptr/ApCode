@@ -875,6 +875,12 @@ Decisions of the human, taken before the block starts.
   Linux when it is installed, and Credential Manager with `golang.org/x/sys` on
   Windows. On macOS the key is an argument of `security` while it is stored, so
   another program of the same user could see it for a moment.
+- As built: package `internal/secrets` (the keys, with the account
+  `env:<variable>`), `ui.TextField.Mask`, and the window of the key
+  (`internal/app/keys.go`) that opens when an agent starts without a key. The
+  settings window of the agents has Set Key and Forget Key. The key goes to the
+  backend in `agent.Env.Key`. The tests use a store of their own, and the
+  scripts that act as `secret-tool` in the tests are not the real command.
 - Login: the agent says which methods of login it has; ApCode asks which one to
   use in a window, and runs the login that the agent asks for, opening the
   address that the agent gives in the browser when there is one, or else

@@ -17,6 +17,7 @@ import (
 	"github.com/aptecstudio/apcode/internal/git"
 	"github.com/aptecstudio/apcode/internal/i18n"
 	"github.com/aptecstudio/apcode/internal/keymap"
+	"github.com/aptecstudio/apcode/internal/secrets"
 	"github.com/aptecstudio/apcode/internal/settings"
 	"github.com/aptecstudio/apcode/internal/state"
 	"github.com/aptecstudio/apcode/internal/term"
@@ -57,6 +58,8 @@ type App struct {
 	pending    sync.WaitGroup // The background work to finish before exiting.
 	// inline makes background work run at once, for the tests.
 	inline bool
+	// keys holds the keys of the services of the agents.
+	keys *secrets.Keys
 	// queue holds what was posted to the interface in a test, with the lock.
 	queue   []func()
 	queueMu sync.Mutex
@@ -64,7 +67,7 @@ type App struct {
 
 // New returns an application with the given folders open as projects.
 func New(store state.Store, paths []string) (*App, error) {
-	a := &App{store: store, output: os.Stdout}
+	a := &App{store: store, output: os.Stdout, keys: secrets.Default()}
 	a.bar = &projectBar{app: a}
 	a.ui = ui.New(&workspace{app: a})
 	a.ui.OnFocus = a.refresh
