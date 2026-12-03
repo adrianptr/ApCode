@@ -954,6 +954,38 @@ Decisions of the human, taken before the block starts.
   without messages is not referred to in the session. The History window does
   not list the open conversations.
 
+### Coordination of the agents (decided 2026-12-03)
+
+- Shared context: the file `.apcode/context.md` of the project holds notes for
+  all the agents. The user edits it by hand, and the agents of the model read
+  and replace it with the tools `read_notes` and `write_notes` (which follow the
+  `write` permission and its review, although `.apcode` is otherwise read only
+  for them). Its text, at most 20 KiB, is added to the system prompt of every
+  `http` agent at each step, and sent to a `process` agent at the start of its
+  session, as an extra block of its first message. It lives in the project, so
+  it is shared with the team.
+- Conflicts: each agent remembers the stamp of the files that it read or wrote.
+  A whole-file write, a deletion or a write by an agent of the process kind is
+  refused when the file on the disk changed since then (by another agent, by the
+  user or by a program), and the agent is told to read it again; the stamp is
+  checked again after the review, which may take a while. An `edit_file` works
+  on the text that it reads at that moment, so it needs no earlier read. A file
+  that the user changed in the editor and did not save is still shown in the
+  review window.
+- Handoff: the tool `handoff` (agent and task) asks the user in a window (who,
+  to whom, what). If accepted, the task is a message of the user in the panel of
+  the other agent, marked as coming from the first one, and that agent starts
+  at once; if it is busy, the call fails and the agent is told. The target is a
+  panel of the profile of that name, or a new one when there is none. Agents of
+  the `process` kind cannot call it, because they have no tools of ApCode. The
+  menu Agents has Send to Agent to do it by hand.
+- Activity log: `<configuration folder>/activity/<hash of the project>.jsonl`,
+  one line for each event (time, agent, kind, detail): tool calls that ended,
+  files written, permissions asked and what the user answered, handoffs,
+  conflicts and the start and end of agents. It holds titles and paths, never
+  the content of files. The last 5000 events are kept. The window is Agents,
+  Activity.
+
 ## Conventions
 
 - Repository content is in English. Conversations follow the human's
