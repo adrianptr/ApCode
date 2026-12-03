@@ -23,7 +23,6 @@ import (
 	"github.com/aptecstudio/apcode/internal/term"
 	"github.com/aptecstudio/apcode/internal/theme"
 	"github.com/aptecstudio/apcode/internal/ui"
-	"github.com/aptecstudio/apcode/internal/version"
 )
 
 // gitTimeout limits the commands that read the repository.
@@ -445,8 +444,4 @@ func themeName(name string) string {
 		return i18n.T("theme.black")
 	}
 	return i18n.T("theme.blue")
-}
-
-func (a *App) about() {
-	a.ui.Message(i18n.T("about.title"), version.String()+"\n\n"+i18n.T("about.text"))
 }

@@ -18,13 +18,15 @@ dependencies.
 All the phases of the [roadmap](ROADMAP.md) are built: the workspace, the code
 editor, the git panel, the terminals, and agents that work in the project and
 coordinate with each other. It is being tried on real machines and with real
-agents before version 1.0.0. The [user guide](docs/USER_GUIDE.md) is also the
+agents: the current version is `1.0.0-beta`, and what changed in each version
+is in the [changelog](CHANGELOG.md), also shown in Help, About. The
+[user guide](docs/USER_GUIDE.md) is also the
 help of the program (`f1`). Unsaved changes are kept as drafts and offered
 again after a sudden end of the program.
 
 ## Testing status
 
-Version 1.0.0 is not released yet: a release candidate (`1.0.0-rc.1`) is being
+Version 1.0.0 is not released yet: the beta (`1.0.0-beta`) is being
 tried by hand, on top of the automated tests that cover the core packages. What
 has been run and what has not:
 
@@ -56,8 +58,8 @@ particular model would answer.
 
 The main screen: the project bar at the top, the folder tree on the left, the
 code editor with tabs in the center, and the git panel on the right, with the
-branch, the changes, the untracked files, the operations, the branches and the
-history. At the bottom, two agents side by side (the first has finished a task
+menu of the operations, the branch, the changes, the untracked files, the
+branches and the history. At the bottom, two agents side by side (the first has finished a task
 and shows the tools it used, the second is working on a task handed over by the
 first), and below them a terminal that uses the whole width. The status bar
 lists the main shortcuts.
@@ -174,6 +176,7 @@ Other commands, all run from the repository root:
 | `gofmt -l .` | Lists the files that are not formatted (the output must be empty) |
 | `gofmt -w .` | Formats all the files |
 | `go run ./cmd/devtool guide` | Writes `docs/USER_GUIDE.md` from the help of the program |
+| `go run ./cmd/devtool changelog` | Writes `CHANGELOG.md` from the changelog of the program |
 | `go test -run X -bench Large ./internal/app` | Measures the program on a project of 50000 files and a file of 500000 lines |
 | `go build ./cmd/apcode` | Builds the binary for the current system |
 
@@ -196,12 +199,17 @@ GOOS=linux GOARCH=arm64 go build -o apcode ./cmd/apcode
 
 ### Version
 
-The version is set at build time. Without it, the program reports
-`0.0.0-dev`:
+The version is written in the file `VERSION` at the root of the repository,
+and the program includes it. The release archives must have the same version.
+A build can still set another one:
 
 ```sh
-go build -ldflags "-X github.com/aptecstudio/apcode/internal/version.Version=0.1.0" -o apcode ./cmd/apcode
+go build -ldflags "-X github.com/aptecstudio/apcode/internal/version.Version=1.0.0-dev" -o apcode ./cmd/apcode
 ```
+
+A new version changes `VERSION` and adds its entry at the top of the changelog
+in `internal/version/changelog.go`; then `go run ./cmd/devtool changelog`
+writes [CHANGELOG.md](CHANGELOG.md). A test checks that the two agree.
 
 ## Languages
 
@@ -240,6 +248,8 @@ read or written back.
 
 | Path | Content |
 | --- | --- |
+| `apcode.go`, `VERSION` | The version of the program, included in it |
+| `CHANGELOG.md` | What changed in each version, generated |
 | `cmd/apcode` | Program entry point |
 | `cmd/termdemo` | Development tool to test the terminal layer |
 | `cmd/uidemo` | Development tool to try the widgets |
@@ -279,15 +289,17 @@ read or written back.
 
 Prebuilt binaries for Windows, Linux and macOS, on `amd64` and `arm64`, are
 published on [GitHub Releases](https://github.com/aptecstudio/ApCode/releases)
-with a `checksums.txt` file. Version `1.0.0` will be the first release, when
-the roadmap is complete.
+with a `checksums.txt` file. Version `1.0.0` will be the first stable release,
+after the beta.
 
 The archives are built on the maintainer's machine, from a clean working tree
 at the release tag, and then uploaded to the release:
 
 ```sh
-go run ./cmd/devtool release 1.0.0
+go run ./cmd/devtool release 1.0.0-beta
 ```
+
+The version given must be the one in `VERSION`.
 
 The files to upload are written to `dist/`.
 

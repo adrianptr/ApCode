@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/aptecstudio/apcode/internal/git"
 	"github.com/aptecstudio/apcode/internal/i18n"
@@ -172,45 +173,63 @@ func (g *gitPanel) Draw(c ui.Canvas) {
 	}
 	g.files.empty = i18n.T("git.no_changes")
 
-	// A short panel only shows the changes and the button. A low one leaves
-	// out the name of the upstream.
+	// A short panel only shows the button and the changes.
 	if h < 9 {
 		if h < 2 {
 			g.files.Draw(c)
 			return
 		}
-		g.files.Draw(c.Sub(ui.Rect{W: w, H: h - 1}))
-		g.drawOperations(c.Sub(ui.Rect{Y: h - 1, W: w, H: 1}))
+		g.drawOperations(c.Sub(ui.Rect{W: w, H: 1}))
+		g.files.Draw(c.Sub(ui.Rect{Y: 1, W: w, H: h - 1}))
 		return
 	}
-	header := 3
-	if h < 16 {
-		header = 2
-	}
 
-	x := c.Text(0, 0, i18n.T("git.branch")+" ", c.Base())
-	c.Text(x, 0, ui.Ellipsis(g.branchName(), max(w-x, 0)), c.Theme().Bright)
-	first, second := g.stateLines()
-	if header == 3 {
-		c.Text(0, 1, ui.Ellipsis(first, w), c.Theme().Dim)
+	// The button is on the first row. A low panel leaves out the name of the
+	// upstream; a tall one also draws a line between the button, the branch,
+	// the changes and the references.
+	header, line := 2, 0
+	if h >= 16 {
+		header, line = 3, 1
 	}
+	g.drawOperations(c.Sub(ui.Rect{W: w, H: 1}))
+	y := 1
+	g.drawLine(c, y, line)
+	y += line
+
+	x := c.Text(0, y, i18n.T("git.branch")+" ", c.Base())
+	c.Text(x, y, ui.Ellipsis(g.branchName(), max(w-x, 0)), c.Theme().Bright)
+	first, second := g.stateLines()
 	switch {
 	case header == 3:
-		c.Text(0, 2, ui.Ellipsis(second, w), c.Theme().Dim)
+		c.Text(0, y+1, ui.Ellipsis(first, w), c.Theme().Dim)
+		c.Text(0, y+2, ui.Ellipsis(second, w), c.Theme().Dim)
 	case g.info.Operation != "" || second == "":
-		c.Text(0, 1, ui.Ellipsis(first, w), c.Theme().Dim)
+		c.Text(0, y+1, ui.Ellipsis(first, w), c.Theme().Dim)
 	default:
 		// With one line, the counts say more than the name.
-		c.Text(0, 1, ui.Ellipsis(second, w), c.Theme().Dim)
+		c.Text(0, y+1, ui.Ellipsis(second, w), c.Theme().Dim)
 	}
+	y += header
 
-	// The button takes a row between the lists.
-	rest := h - header - 1
+	rest := h - y - 2*line
 	refs := rest * 2 / 5
 	files := rest - refs
-	g.files.Draw(c.Sub(ui.Rect{Y: header, W: w, H: files}))
-	g.drawOperations(c.Sub(ui.Rect{Y: header + files, W: w, H: 1}))
-	g.refs.Draw(c.Sub(ui.Rect{Y: header + files + 1, W: w, H: refs}))
+	g.drawLine(c, y, line)
+	y += line
+	g.files.Draw(c.Sub(ui.Rect{Y: y, W: w, H: files}))
+	y += files
+	g.drawLine(c, y, line)
+	y += line
+	g.refs.Draw(c.Sub(ui.Rect{Y: y, W: w, H: refs}))
+}
+
+// drawLine draws a line across the panel at row y, when n is not zero.
+func (g *gitPanel) drawLine(c ui.Canvas, y, n int) {
+	if n == 0 {
+		return
+	}
+	w, _ := c.Size()
+	c.Text(0, y, strings.Repeat("─", w), c.Theme().Dim)
 }
 
 // drawOperations shows the button of the menu, and the last thing that

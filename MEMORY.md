@@ -123,6 +123,8 @@ and a reason. Do not contradict a recorded decision without asking the human.
   `1.0.0` is the first public release.
 - The version is injected at build time with
   `-ldflags "-X github.com/aptecstudio/apcode/internal/version.Version=..."`.
+  (Since 2026-12-03 it comes from the file `VERSION`; see "version 1.0.0-beta
+  and the changelog".)
 - Releases are uploaded to GitHub Releases as archives for `linux`, `darwin`
   and `windows`, on `amd64` and `arm64`, with a `checksums.txt` file.
 
@@ -1049,6 +1051,49 @@ Decisions of the human, taken before the block starts.
 - Looking at them found a label that did not fit (`Outside the project` in the
   profile window), now `Outside project`; and the review window showed the whole
   file, so it shows the changed lines with three lines of context (`Hunks`).
+
+### 2026-12-03: layout and separators of the git panel
+
+- The `Operations` button is on the first row of the git panel, above the
+  branch, also in a low panel. It comes first when `tab` moves in the panel,
+  and its menu opens below it.
+- The git panel draws a thin dim line (`─`, as above the message box of an
+  agent) between its blocks: the button, the branch and upstream, the
+  changes, and the branches with the history. There is no line between the
+  sections inside a list.
+- The lines take one row each, so they are drawn only when the panel shows
+  the three rows of the branch (16 rows or more).
+- Reason: choices of the human. For the lines, among lines between the
+  blocks, lines also between the sections, titles drawn as lines, and empty
+  rows; for the button, among the top of the panel, below the branch, and on
+  the row of the branch.
+
+### 2026-12-03: version 1.0.0-beta and the changelog
+
+- The version is `1.0.0-beta`, written in the file `VERSION` at the root of the
+  repository. The package `apcode` at the root (`apcode.go`) includes the file
+  with `go:embed`, because a package can only include files below its own
+  folder; `internal/version` reads it when no version is set with `-X`.
+- `go run ./cmd/devtool release` refuses a version that is not the one in
+  `VERSION`, and puts `CHANGELOG.md` in the archives.
+- The changelog is written in `internal/version/changelog.go`, the latest
+  version first, in English in every language (as the messages of git). The
+  About window shows it below the name, the version and the description, and
+  scrolls. `go run ./cmd/devtool changelog` writes `CHANGELOG.md`; a test and
+  `devtool check` report a file that is not up to date, and a test checks that
+  the latest entry is the version of `VERSION`.
+- The first entry is a single `1.0.0-beta` entry that sums up what the program
+  has: no earlier version was published. The local `1.0.0-rc.1` archives were
+  never published, and the beta comes before it in the order of versions.
+- From now on, before every push, the human is asked whether to raise the
+  version; a new version changes `VERSION` and adds its changelog entry in the
+  same commit.
+- The tag `v1.0.0-beta` and the GitHub release are made only with the explicit
+  consent of the human, as every tag.
+- Reason: choices of the human, among the version in the code, a file
+  `VERSION`, or only the tag; a generated or hand written changelog, or one
+  only in the program; the changelog inside About or behind a button; one entry
+  or one for each phase, or translated entries.
 
 ## Conventions
 

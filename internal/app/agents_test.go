@@ -10,6 +10,7 @@ import (
 	"github.com/aptecstudio/apcode/internal/agent"
 	"github.com/aptecstudio/apcode/internal/settings"
 	"github.com/aptecstudio/apcode/internal/tools"
+	"github.com/aptecstudio/apcode/internal/version"
 )
 
 // fakeAgent is an agent that the test drives: it says nothing until it is told.
@@ -402,6 +403,19 @@ func TestUserGuideIsUpToDate(t *testing.T) {
 	for _, line := range strings.Split(want, "\n") {
 		if len(line) > 8 && strings.ToUpper(line) == line && strings.ContainsFunc(line, unicode.IsLetter) && !strings.HasPrefix(line, "```") {
 			t.Errorf("line in capitals: %q", line)
+		}
+	}
+}
+
+func TestAboutShowsTheChangelog(t *testing.T) {
+	v := &aboutView{}
+	var text strings.Builder
+	for _, l := range v.lines(1000) {
+		text.WriteString(l + "\n")
+	}
+	for _, want := range []string{version.String(), "Changelog", version.Changelog[0].Version, version.Changelog[0].Changes[0]} {
+		if !strings.Contains(text.String(), want) {
+			t.Errorf("the About window lacks %q", want)
 		}
 	}
 }

@@ -4,6 +4,7 @@
   "texts": {
     "abort.text": "Interrompere il %s? I conflitti risolti finora vanno persi.",
     "abort.title": "Interrompi",
+    "about.changelog": "Registro delle modifiche",
     "about.text": "Un IDE multi-agente con interfaccia testuale.",
     "about.title": "Informazioni",
     "acp.bad_version": "L'agente usa la versione %d del protocollo, che ApCode non conosce.",

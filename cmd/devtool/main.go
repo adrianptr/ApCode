@@ -5,7 +5,8 @@
 //
 //	go run ./cmd/devtool check
 //	go run ./cmd/devtool guide
-//	go run ./cmd/devtool release 0.1.0
+//	go run ./cmd/devtool changelog
+//	go run ./cmd/devtool release 1.0.0
 package main
 
 import (
@@ -25,6 +26,7 @@ import (
 	"time"
 
 	"github.com/aptecstudio/apcode/internal/app"
+	"github.com/aptecstudio/apcode/internal/version"
 )
 
 const usage = `usage: go run ./cmd/devtool <command>
@@ -32,7 +34,9 @@ const usage = `usage: go run ./cmd/devtool <command>
 commands:
   check              format, vet and test, then vet for every release system
   guide              write docs/USER_GUIDE.md from the help of the program
-  release <version>  run check and write the release archives to dist/
+  changelog          write CHANGELOG.md from the changelog of the program
+  release <version>  run check and write the release archives to dist/;
+                     the version must be the one in the file VERSION
 `
 
 const versionVariable = "github.com/aptecstudio/apcode/internal/version.Version"
@@ -60,6 +64,8 @@ func main() {
 		err = check()
 	case len(args) == 1 && args[0] == "guide":
 		err = writeGuide()
+	case len(args) == 1 && args[0] == "changelog":
+		err = writeChangelog()
 	case len(args) == 2 && args[0] == "release":
 		err = release(args[1])
 	default:
@@ -116,6 +122,24 @@ func checkGuide() error {
 	return nil
 }
 
+// changelogPath is the changelog, generated from the one of the program.
+const changelogPath = "CHANGELOG.md"
+
+// writeChangelog writes the changelog.
+func writeChangelog() error {
+	return os.WriteFile(changelogPath, []byte(version.ChangelogMarkdown()), 0o644)
+}
+
+// checkChangelog reports a changelog that does not match the one of the
+// program.
+func checkChangelog() error {
+	have, err := os.ReadFile(changelogPath)
+	if err != nil || string(have) != version.ChangelogMarkdown() {
+		return fmt.Errorf("%s is not up to date: run go run ./cmd/devtool changelog", changelogPath)
+	}
+	return nil
+}
+
 func check() error {
 	var unformatted bytes.Buffer
 	gofmt := command(nil, "gofmt", "-l", ".")
@@ -128,6 +152,9 @@ func check() error {
 	}
 
 	if err := checkGuide(); err != nil {
+		return err
+	}
+	if err := checkChangelog(); err != nil {
 		return err
 	}
 	if err := command(nil, "go", "vet", "./...").Run(); err != nil {
@@ -147,9 +174,12 @@ func check() error {
 	return nil
 }
 
-func release(version string) error {
-	if !versionFormat.MatchString(version) {
-		return fmt.Errorf("invalid version %q, want a form such as 0.1.0", version)
+func release(number string) error {
+	if !versionFormat.MatchString(number) {
+		return fmt.Errorf("invalid version %q, want a form such as 1.0.0", number)
+	}
+	if file := version.File(); number != file {
+		return fmt.Errorf("version %q is not the one in the file VERSION (%q)", number, file)
 	}
 	status, err := exec.Command("git", "status", "--porcelain").Output()
 	if err != nil {
@@ -168,7 +198,7 @@ func release(version string) error {
 		return err
 	}
 	var documents []file
-	for _, name := range append([]string{"LICENSE", "README.md", "docs/USER_GUIDE.md"}, packs...) {
+	for _, name := range append([]string{"LICENSE", "README.md", changelogPath, guidePath}, packs...) {
 		data, err := os.ReadFile(name)
 		if err != nil {
 			return err
@@ -191,14 +221,14 @@ func release(version string) error {
 
 	var checksums strings.Builder
 	for _, t := range targets {
-		name := fmt.Sprintf("apcode-%s-%s-%s", version, t.os, t.arch)
+		name := fmt.Sprintf("apcode-%s-%s-%s", number, t.os, t.arch)
 		binary, pack, extension := "apcode", writeTarGz, ".tar.gz"
 		if t.os == "windows" {
 			binary, pack, extension = "apcode.exe", writeZip, ".zip"
 		}
 
 		path := filepath.Join(build, name, binary)
-		ldflags := "-s -w -X " + versionVariable + "=" + version
+		ldflags := "-s -w -X " + versionVariable + "=" + number
 		cmd := command(crossEnv(t.os, t.arch), "go", "build", "-trimpath",
 			"-ldflags", ldflags, "-o", path, "./cmd/apcode")
 		if err := cmd.Run(); err != nil {

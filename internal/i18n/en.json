@@ -4,6 +4,7 @@
   "texts": {
     "abort.text": "Abort the %s? The conflicts solved so far are lost.",
     "abort.title": "Abort",
+    "about.changelog": "Changelog",
     "about.text": "A multi-agent IDE with a text user interface.",
     "about.title": "About",
     "acp.bad_version": "The agent speaks version %d of the protocol, which ApCode does not.",
