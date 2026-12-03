@@ -678,6 +678,27 @@ human can be addressed with `tu`.
 - Reason: decisions of the human for the menu and the keys; the rest is the
   agent's choice.
 
+### 2026-12-03: the integrated terminal (phase 7, block 2)
+
+Decisions of the human, taken before the block starts.
+
+- The panel is a real terminal emulator with a grid of cells: it reads the
+  escape sequences (cursor, colors, erasing, scrolling, the alternate screen)
+  and keeps a scrollback, so that full screen programs such as vim, less and
+  htop work. A line based output was refused.
+- The shell is the one of the user: `$SHELL`, or `/bin/sh`, on Linux and macOS.
+  On Windows it is `cmd.exe` by default, through ConPTY, and the settings can
+  name another program (PowerShell for example). ConPTY needs Windows 10
+  version 1809; before it the panel says that it is not available (agent's
+  assumption for the floor).
+- Every key goes to the program in the terminal, except `f6` (next section),
+  `f10` (the menu) and `f4` (a new agent). Closing the panel is done from the
+  menu, and when the program ends (agent's proposal: the panel stays with a
+  message, and enter closes it).
+- Settings get a new section, Terminal: the program of the shell (empty for
+  the one of the user), the lines of scrollback (5000 by default) and the
+  folder to start in (the project or the home). It is global, in `config.json`.
+
 ## Conventions
 
 - Repository content is in English. Conversations follow the human's
