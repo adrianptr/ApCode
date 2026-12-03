@@ -921,6 +921,30 @@ Decisions of the human, taken before the block starts.
 - Tests: a small ACP agent of the tests covers the protocol. Real agents are
   tried by hand with the user.
 
+### Conversation history (decided 2026-12-03)
+
+- Each conversation is a file of JSON Lines in the folder of the user, in a
+  folder for each project: `<configuration folder>/conversations/<hash of the
+  path of the project>/<id>.jsonl`. The first line is a header (version, id,
+  profile, creation time); each other line is a message, written when it is
+  settled (an answer that is complete, a note, a tool block that ended). The
+  folders and files are private to the user (0700, 0600). A conversation with
+  no message leaves no file.
+- Tool blocks keep their title and state, and at most the last 4 KiB of their
+  text; the text of blocks that only read (`read`, `list`, `search`, `open`) is
+  not kept. Messages of the user and the agent are kept whole.
+- Agents of a session are reopened when the project opens: the panels show the
+  conversation at once, and the program or the connection starts when the first
+  message is sent (so no process starts and no key is asked for by surprise).
+  The state of such a panel is "idle". An agent whose profile no longer exists
+  is not reopened, and its conversation stays in the history. An `http` agent
+  gets the conversation back as its history; a `process` agent starts a new
+  session, as after a restart.
+- The menu Agents has History: a window lists the conversations of the project
+  that are not open (date, profile, first words) to open in a new panel or to
+  delete. Closing a panel keeps its conversation in the history. The 50 most
+  recent are kept for each project; older ones are deleted.
+
 ## Conventions
 
 - Repository content is in English. Conversations follow the human's
