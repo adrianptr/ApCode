@@ -75,13 +75,16 @@ func TestNormalize(t *testing.T) {
 }
 
 func profile(name string) Profile {
-	return Profile{Name: name, Backend: BackendHTTP, Endpoint: "https://example.org/v1", Permissions: DefaultPermissions()}
+	return Profile{
+		Name: name, Backend: BackendHTTP, Protocol: ProtocolOpenAI, Model: "a-model", Endpoint: "https://example.org/v1",
+		OnLimit: LimitStop, Permissions: DefaultPermissions(),
+	}
 }
 
 func TestProfiles(t *testing.T) {
 	g := Defaults()
 	g.Agents = Agents{Default: "web", Profiles: []Profile{profile("web"), {
-		Name: "local", Backend: BackendProcess, Command: "agent --stdio", CredentialsEnv: "MY_KEY_2",
+		Name: "local", Backend: BackendProcess, Command: "agent --stdio", CredentialsEnv: "MY_KEY_2", OnLimit: LimitWait,
 		Permissions: DefaultPermissions(), Limits: Limits{MaxTokens: 1000, TimeoutSeconds: 60, MaxSteps: 20},
 	}}}
 	if problems := g.Validate(); len(problems) > 0 {
@@ -93,6 +96,9 @@ func TestProfiles(t *testing.T) {
 		"long name":   func(p *Profile) { p.Name = strings.Repeat("a", MaxName+1) },
 		"backend":     func(p *Profile) { p.Backend = "ftp" },
 		"endpoint":    func(p *Profile) { p.Endpoint = "example.org" },
+		"protocol":    func(p *Profile) { p.Protocol = "soap" },
+		"no model":    func(p *Profile) { p.Model = " " },
+		"on limit":    func(p *Profile) { p.OnLimit = "sometimes" },
 		"no host":     func(p *Profile) { p.Endpoint = "https://" },
 		"user":        func(p *Profile) { p.Endpoint = "https://me:pw@example.org" },
 		"key in url":  func(p *Profile) { p.Endpoint = "https://example.org/v1?key=abc" },
@@ -114,13 +120,24 @@ func TestProfiles(t *testing.T) {
 		})
 	}
 
+	// The official address and the usual protocol are used when they are left out.
+	g = Defaults()
+	g.Agents.Profiles = []Profile{profile("web")}
+	g.Agents.Profiles[0].Endpoint = ""
+	if problems := g.Validate(); len(problems) > 0 {
+		t.Errorf("an empty endpoint: %v", problems)
+	}
+	if parsed, _ := Parse([]byte(`{"agents": {"profiles": [{"name": "a", "backend": "http", "model": "m"}]}}`)); parsed.Agents.Profiles[0].Protocol != ProtocolOpenAI || parsed.Agents.Profiles[0].OnLimit != LimitStop {
+		t.Errorf("defaults %+v", parsed.Agents.Profiles)
+	}
+
 	// A profile that cannot be used is dropped when the file is read, and the
 	// others stay. A duplicate name and a default that is missing are reported.
 	g, problems := Parse([]byte(`{"agents": {"default": "gone", "profiles": [
-		{"name": "ok", "backend": "http", "endpoint": "https://example.org"},
-		{"name": "ok", "backend": "http", "endpoint": "https://example.org"},
-		{"name": "bad", "backend": "http", "endpoint": "nope"},
-		{"name": "odd", "backend": "http", "endpoint": "https://example.org", "permissions": {"read": "maybe"}}
+		{"name": "ok", "backend": "http", "model": "m", "endpoint": "https://example.org"},
+		{"name": "ok", "backend": "http", "model": "m", "endpoint": "https://example.org"},
+		{"name": "bad", "backend": "http", "model": "m", "endpoint": "nope"},
+		{"name": "odd", "backend": "http", "model": "m", "endpoint": "https://example.org", "permissions": {"read": "maybe"}}
 	]}}`))
 	names := []string{}
 	for _, p := range g.Agents.Profiles {
@@ -138,7 +155,7 @@ func TestProfiles(t *testing.T) {
 func TestSecrets(t *testing.T) {
 	// A secret in the file is reported, never read, and never written back.
 	g, problems := Parse([]byte(`{"agents": {"profiles": [
-		{"name": "web", "backend": "http", "endpoint": "https://example.org", "api_key": "abc", "Token": "x"}
+		{"name": "web", "backend": "http", "model": "m", "endpoint": "https://example.org", "api_key": "abc", "Token": "x"}
 	]}}`))
 	if len(problems) != 2 {
 		t.Errorf("problems %v", problems)

@@ -215,10 +215,10 @@ func TestSettingsAgents(t *testing.T) {
 
 	// A profile with an address that is not valid is refused, and stays open.
 	h.press("tab", "enter")
-	h.expect("New Profile", "Name", "Backend", "Model", "Endpoint", "Key variable", "System prompt",
-		"Read files", "Write files", "Run commands", "Network", "Limits", "Tokens", "Seconds", "Steps")
+	h.expect("New Profile", "Name", "Backend", "Anthropic", "OpenAI", "Model", "Endpoint", "Key variable", "System prompt",
+		"Read files", "Write files", "Run commands", "Network", "At usage limit", "Wait and Continue", "Limits", "Tokens", "Seconds", "Steps")
 	h.typeText("web")
-	h.press("tab", "tab")
+	h.press("tab", "tab", "tab")
 	h.typeText("a-model")
 	h.press("tab")
 	h.typeText("example.org")
@@ -239,7 +239,7 @@ func TestSettingsAgents(t *testing.T) {
 	h.typeText("Be brief.")
 	// Write files: deny. Run commands: allow.
 	h.press("tab", "tab", "left", "tab", "right")
-	h.press("tab", "tab", "tab", "tab", "ctrl+a")
+	h.press("tab", "tab", "tab", "tab", "tab", "ctrl+a")
 	h.typeText("30")
 	h.press("alt+o")
 	h.reject("New Profile")
@@ -263,6 +263,7 @@ func TestSettingsAgents(t *testing.T) {
 	}
 	want := settings.Profile{
 		Name: "web", Backend: settings.BackendHTTP, Model: "a-model", Endpoint: "https://example.org/v1",
+		Protocol: settings.ProtocolAnthropic, OnLimit: settings.LimitStop,
 		CredentialsEnv: "MY_KEY", SystemPrompt: "Be brief.",
 		Permissions: settings.Permissions{Read: settings.Allow, Write: settings.Deny, Run: settings.Allow, Network: settings.Deny, Outside: settings.Ask},
 		Limits:      settings.Limits{MaxTokens: 0, TimeoutSeconds: 30},
@@ -283,7 +284,7 @@ func TestSettingsAgents(t *testing.T) {
 func TestSettingsProblemsAtStart(t *testing.T) {
 	store := state.Store{Dir: t.TempDir()}
 	config := `{"editor": {"tab_width": 99}, "git": {"diverged": "never"},
-		"agents": {"profiles": [{"name": "web", "backend": "http", "endpoint": "https://example.org", "api_key": "abc"}]}}`
+		"agents": {"profiles": [{"name": "web", "backend": "http", "model": "m", "endpoint": "https://example.org", "api_key": "abc"}]}}`
 	if err := os.WriteFile(filepath.Join(store.Dir, "config.json"), []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}

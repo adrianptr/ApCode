@@ -35,6 +35,18 @@ const (
 	BackendProcess = "process" // A command line program.
 )
 
+// The protocols of the HTTP backend.
+const (
+	ProtocolAnthropic = "anthropic" // The Messages API of Anthropic.
+	ProtocolOpenAI    = "openai"    // Chat Completions, as many services offer it.
+)
+
+// What an agent does when the service says that its usage limit is reached.
+const (
+	LimitStop = "stop" // It tells the user and stops.
+	LimitWait = "wait" // It waits for the limit to reset, and goes on.
+)
+
 // What an agent may do, for each capability.
 const (
 	Deny  = "deny"  // The agent cannot do it.
@@ -115,8 +127,15 @@ type Profile struct {
 	Name    string `json:"name"`
 	Backend string `json:"backend"`
 	Model   string `json:"model,omitempty"`
-	// Endpoint is the address of an HTTP backend.
+	// Protocol is the language of an HTTP backend: ProtocolAnthropic or
+	// ProtocolOpenAI.
+	Protocol string `json:"protocol,omitempty"`
+	// Endpoint is the address of an HTTP backend. When it is empty, the official
+	// address of the protocol is used.
 	Endpoint string `json:"endpoint,omitempty"`
+	// OnLimit is what the agent does when its usage limit is reached: LimitStop
+	// or LimitWait.
+	OnLimit string `json:"on_limit,omitempty"`
 	// Command starts a process backend, with its arguments.
 	Command string `json:"command,omitempty"`
 	// CredentialsEnv is the name of the environment variable that holds the
@@ -131,7 +150,7 @@ type Profile struct {
 // has: the usual permissions, instead of empty ones.
 func (p *Profile) UnmarshalJSON(data []byte) error {
 	type plain Profile
-	q := plain{Permissions: DefaultPermissions()}
+	q := plain{Permissions: DefaultPermissions(), Protocol: ProtocolOpenAI, OnLimit: LimitStop}
 	if err := json.Unmarshal(data, &q); err != nil {
 		return err
 	}

@@ -211,6 +211,7 @@ read or written back.
 | `internal/vt` | Terminal emulator: escape sequences, screen grid and keys |
 | `internal/pty` | Programs in a pseudo terminal: Linux, macOS and ConPTY on Windows |
 | `internal/agent` | The agent interface, its events and conversations |
+| `internal/llm` | The HTTP backends: Anthropic Messages and OpenAI compatible Chat Completions, with streaming and tools |
 | `internal/tools` | The tools of the agents: files, search, edits, commands, git, polls |
 | `internal/i18n` | Texts of the interface, languages and language packs |
 | `internal/app` | Main screen, projects, folder tree and open files |

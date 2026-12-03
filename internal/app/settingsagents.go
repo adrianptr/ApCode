@@ -89,7 +89,10 @@ func (a *agentsSection) deleteProfile(s *settingsDialog) {
 
 // openProfile opens the window of a profile: a new one for a negative index.
 func (a *agentsSection) openProfile(s *settingsDialog, index int) {
-	profile := settings.Profile{Backend: settings.BackendHTTP, Permissions: settings.DefaultPermissions()}
+	profile := settings.Profile{
+		Backend: settings.BackendHTTP, Protocol: settings.ProtocolAnthropic, OnLimit: settings.LimitStop,
+		Permissions: settings.DefaultPermissions(),
+	}
 	title := i18n.T("profile.title_new")
 	if index >= 0 && index < len(s.g.Agents.Profiles) {
 		profile, title = s.g.Agents.Profiles[index], i18n.T("profile.title_edit")
@@ -127,15 +130,17 @@ type profileDialog struct {
 	onOK    func(settings.Profile) error
 
 	name, model, target, credentials *ui.TextField
-	backend                          *ui.RadioGroup
+	backend, protocol, onLimit       *ui.RadioGroup
 	prompt                           *editor.Editor
 	permissions                      [5]*ui.RadioGroup
 	tokens, seconds, steps           number
 }
 
 var (
-	backends = []string{settings.BackendHTTP, settings.BackendProcess}
-	policies = []string{settings.Deny, settings.Ask, settings.Allow}
+	backends  = []string{settings.BackendHTTP, settings.BackendProcess}
+	policies  = []string{settings.Deny, settings.Ask, settings.Allow}
+	protocols = []string{settings.ProtocolAnthropic, settings.ProtocolOpenAI}
+	onLimits  = []string{settings.LimitStop, settings.LimitWait}
 )
 
 func newProfileDialog(s *settingsDialog, p settings.Profile) *profileDialog {
@@ -146,6 +151,8 @@ func newProfileDialog(s *settingsDialog, p settings.Profile) *profileDialog {
 		model:       a.newField(p.Model),
 		credentials: a.newField(p.CredentialsEnv),
 		backend:     &ui.RadioGroup{Horizontal: true, Options: []string{i18n.T("profile.http"), i18n.T("profile.process")}},
+		protocol:    &ui.RadioGroup{Horizontal: true, Options: []string{i18n.T("profile.anthropic"), i18n.T("profile.openai")}},
+		onLimit:     &ui.RadioGroup{Horizontal: true, Options: []string{i18n.T("profile.limit_stop"), i18n.T("profile.limit_wait")}},
 		prompt:      a.newTextBox(),
 		tokens:      a.newNumber(p.Limits.MaxTokens),
 		seconds:     a.newNumber(p.Limits.TimeoutSeconds),
@@ -153,6 +160,8 @@ func newProfileDialog(s *settingsDialog, p settings.Profile) *profileDialog {
 	}
 	d.message.Secondary = true
 	d.backend.Selected = max(slicesIndex(backends, p.Backend), 0)
+	d.protocol.Selected = max(slicesIndex(protocols, p.Protocol), 0)
+	d.onLimit.Selected = max(slicesIndex(onLimits, p.OnLimit), 0)
 	d.target = a.newField(p.Endpoint)
 	if p.Backend == settings.BackendProcess {
 		d.target.SetText(p.Command)
@@ -189,6 +198,8 @@ func (d *profileDialog) result() (settings.Profile, error) {
 	p := settings.Profile{
 		Name:           d.name.Text(),
 		Backend:        backends[d.backend.Selected],
+		Protocol:       protocols[d.protocol.Selected],
+		OnLimit:        onLimits[d.onLimit.Selected],
 		Model:          d.model.Text(),
 		CredentialsEnv: d.credentials.Text(),
 		SystemPrompt:   d.prompt.Text(),
@@ -235,6 +246,9 @@ func (d *profileDialog) Draw(c ui.Canvas) {
 	}
 	row(0, i18n.T("profile.name"), d.name, 1)
 	row(1, i18n.T("profile.backend"), d.backend, 1)
+	if backends[d.backend.Selected] == settings.BackendHTTP {
+		d.protocol.Draw(c.Sub(ui.Rect{X: labelWidth + 22, Y: 1, W: max(field-22, 8), H: 1}))
+	}
 	row(2, i18n.T("profile.model"), d.model, 1)
 	target := i18n.T("profile.endpoint")
 	if backends[d.backend.Selected] == settings.BackendProcess {
@@ -250,6 +264,7 @@ func (d *profileDialog) Draw(c ui.Canvas) {
 	} {
 		row(10+i, name, d.permissions[i], 1)
 	}
+	row(15, i18n.T("profile.on_limit"), d.onLimit, 1)
 	y := 16
 	c.Text(0, y, i18n.T("profile.limits"), c.Base())
 	x := labelWidth

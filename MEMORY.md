@@ -808,6 +808,47 @@ Decisions of the human, taken before the block starts.
 - Not run on a real Windows: the command tool and `cmd.exe /C` are only
   compiled for it; the tests of the commands need a Unix shell.
 
+### HTTP backends (decided and built 2026-12-03)
+
+- The profile has a `protocol` field, `anthropic` or `openai`, beside the
+  backend (the window of the profile shows it when the backend is `http`).
+  Without it, `openai`. The settings window also has `on_limit`, `stop` or
+  `wait` (Stop, Wait and Continue).
+- The address is optional: without it, the official one of the protocol
+  (`https://api.anthropic.com`, `https://api.openai.com/v1`). The model is
+  required for the `http` backend, and no model name is written in the code.
+  The key comes from the variable named in `credentials_env`, and goes only in
+  the header of the protocol (`x-api-key`, `Authorization: Bearer`). A profile
+  without a variable sends none, as local servers need.
+- Package `internal/llm`, standard library only: server-sent events, one
+  provider for each protocol, and one loop of model and tools. It is
+  registered by `cmd/apcode` with `llm.Register()`.
+- Each turn sends the whole conversation, with the calls to the tools and their
+  results. Above 400000 characters the oldest results of the tools are cut to
+  300 characters, with a note; the messages stay. When an agent starts again,
+  the user messages and the answers of the panel are its history
+  (`agent.Env.History`); the tools are not.
+- Limits of the profile: `max_tokens` (8192 when zero, as the Messages API
+  needs one), `max_steps` (rounds of model and tools in a turn) and
+  `timeout_seconds` (the whole turn). Esc cancels the request in progress.
+- Errors: a failure that may pass (network, 408, 425, 429, 5xx, 529) is sent
+  again up to twice, after 1 and 2 seconds, or after the `Retry-After` of the
+  service when it is at most 30 seconds. Nothing is sent again once part of the
+  answer was shown. A 429 whose wait is longer than 30 seconds is the usage
+  limit: with `stop` the user is told when it resets; with `wait` a note says
+  so, the agent waits (and goes on with the same turn), also after a 429 that
+  gives no time, for five minutes. The reset time comes from `Retry-After` and
+  the rate limit headers of the two protocols. Only a note is shown while it
+  waits; there is no special state of the panel.
+- The client does not follow redirects, so that a key does not go to another
+  address, and a stream that stays silent for 90 seconds is ended.
+- The `network` permission of the profile is for tools that reach the network,
+  which there are none yet. The connection to the model itself does not depend
+  on it.
+- Not run against the real services: the tests use servers of their own that
+  answer as the two protocols do. The details of the real APIs (for example
+  extra fields) may need adjustments when tried with a key.
+
 ## Conventions
 
 - Repository content is in English. Conversations follow the human's

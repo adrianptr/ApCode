@@ -121,7 +121,7 @@ is released when every phase is complete.
 ## Phase 7: agent runtime
 
 - [x] Agent interface and lifecycle: start, stop, cancel, restart.
-- [ ] HTTP backends with streaming (standard library only): the Anthropic
+- [x] HTTP backends with streaming (standard library only): the Anthropic
       Messages API and the OpenAI compatible Chat Completions.
 - [ ] External process backend for command-line agents, with the Agent Client
       Protocol.

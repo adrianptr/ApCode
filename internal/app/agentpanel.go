@@ -54,7 +54,13 @@ func (g *agentPanel) start() {
 	set, err := g.newToolSet()
 	var ag agent.Agent
 	if err == nil {
-		ag, err = agent.New(g.profile, agent.Env{Tools: set})
+		env := agent.Env{Tools: set, Root: g.p.root}
+		for _, m := range g.conv.Messages() {
+			if m.Role == agent.User || m.Role == agent.Assistant {
+				env.History = append(env.History, m)
+			}
+		}
+		ag, err = agent.New(g.profile, env)
 	}
 	if err != nil {
 		g.agent, g.status = nil, agentStopped

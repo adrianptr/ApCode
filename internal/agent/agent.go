@@ -56,6 +56,11 @@ type Env struct {
 	// Tools are the tools that the agent may use, already tied to the
 	// permissions of the profile and to the project.
 	Tools *tools.Set
+	// Root is the folder of the project.
+	Root string
+	// History is the conversation so far, for an agent that starts again: the
+	// messages of the user and the answers, without the tools.
+	History []Message
 }
 
 // Factory starts an agent from a profile.

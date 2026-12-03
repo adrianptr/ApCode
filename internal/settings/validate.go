@@ -86,11 +86,19 @@ func (c *check) profile(p *Profile, path string) (ok bool) {
 	}
 	switch p.Backend {
 	case BackendHTTP:
+		c.choice(path+".protocol", &p.Protocol, []string{ProtocolAnthropic, ProtocolOpenAI}, ProtocolOpenAI)
+		if strings.TrimSpace(p.Model) == "" {
+			c.add(i18n.T("settings.error.required", path+".model"))
+			fail()
+		}
 		u, err := url.Parse(p.Endpoint)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		switch {
+		case p.Endpoint == "":
+			// The official address of the protocol.
+		case err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "":
 			c.add(i18n.T("settings.error.url", path+".endpoint"))
 			fail()
-		} else if !c.length(path+".endpoint", p.Endpoint, MaxEndpoint) {
+		case !c.length(path+".endpoint", p.Endpoint, MaxEndpoint):
 			fail()
 		}
 		// A key in the address would be kept in the settings.
@@ -129,6 +137,7 @@ func (c *check) profile(p *Profile, path string) (ok bool) {
 	} {
 		c.choice(path+".permissions."+f.name, f.v, []string{Deny, Ask, Allow}, Ask)
 	}
+	c.choice(path+".on_limit", &p.OnLimit, []string{LimitStop, LimitWait}, LimitStop)
 	c.number(path+".limits.max_tokens", &p.Limits.MaxTokens, 0, 10_000_000, 0)
 	c.number(path+".limits.timeout_seconds", &p.Limits.TimeoutSeconds, 0, 86400, 0)
 	c.number(path+".limits.max_steps", &p.Limits.MaxSteps, 0, 10000, 0)

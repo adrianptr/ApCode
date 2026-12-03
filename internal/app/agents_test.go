@@ -65,7 +65,8 @@ func (h *harness) profiles(names ...string) {
 		g.Agents = settings.Agents{}
 		for _, name := range names {
 			g.Agents.Profiles = append(g.Agents.Profiles, settings.Profile{
-				Name: name, Backend: settings.BackendHTTP, Endpoint: "https://example.org",
+				Name: name, Backend: settings.BackendHTTP, Protocol: settings.ProtocolOpenAI, Model: "m",
+				OnLimit: settings.LimitStop, Endpoint: "https://example.org",
 				Permissions: settings.DefaultPermissions(),
 			})
 		}

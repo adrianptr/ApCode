@@ -9,6 +9,7 @@ import (
 
 	"github.com/aptecstudio/apcode/internal/app"
 	"github.com/aptecstudio/apcode/internal/i18n"
+	"github.com/aptecstudio/apcode/internal/llm"
 	"github.com/aptecstudio/apcode/internal/state"
 	"github.com/aptecstudio/apcode/internal/version"
 )
@@ -47,6 +48,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 
+	llm.Register()
 	if err := start(fs.Args(), *lang); err != nil {
 		fmt.Fprintln(stderr, "apcode:", err)
 		return 1
