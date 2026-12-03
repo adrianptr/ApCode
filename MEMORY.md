@@ -993,6 +993,25 @@ Decisions of the human, taken before the block starts.
   the way into a panel for a message that does not come from its box. The log is
   `internal/activity`; the window of the menu Agents is Activity.
 
+### Hardening and release (decided 2026-12-03)
+
+- Help: one source for the help. The window Help (menu Help, `f1`) has topics
+  you can move through: first steps, projects, editor, git, agents, terminal,
+  settings and shortcuts. The texts are in the language packs (English and
+  Italian), and a command of `cmd/devtool` writes `docs/USER_GUIDE.md`, in
+  English, from the same texts, so the two cannot differ.
+- Coverage: at least 85% of the statements in the core packages (`buffer`,
+  `editor`, `textfile`, `settings`, `tools`, `agent`, `llm`, `acp`, `history`,
+  `secrets`, `state`, `files`); the others are not made worse.
+- Performance: measured with generated projects of 50000 files and files of
+  500000 lines, with the profiler, and what takes more than 100 ms for one
+  action is fixed.
+- Release: version, notes, README and local builds with `devtool` are prepared,
+  but no tag is created or pushed until the user has tried everything and says
+  so (see AGENTS.md).
+- Push: the commits of phases 8 and 9 are pushed together at the end of phase
+  9.
+
 ## Conventions
 
 - Repository content is in English. Conversations follow the human's
