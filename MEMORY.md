@@ -1088,6 +1088,9 @@ Decisions of the human, taken before the block starts.
 - From now on, before every push, the human is asked whether to raise the
   version; a new version changes `VERSION` and adds its changelog entry in the
   same commit.
+- `CHANGELOG.md` stays in the repository and changes only with a new version:
+  there is no section for changes not yet released. When the version is
+  raised, its entry lists everything that changed since the previous one.
 - The tag `v1.0.0-beta` and the GitHub release are made only with the explicit
   consent of the human, as every tag.
 - Reason: choices of the human, among the version in the code, a file
