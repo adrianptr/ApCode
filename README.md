@@ -22,6 +22,30 @@ agents before version 1.0.0. The [user guide](docs/USER_GUIDE.md) is also the
 help of the program (`f1`). Unsaved changes are kept as drafts and offered
 again after a sudden end of the program.
 
+## Testing status
+
+Version 1.0.0 is not released yet: a release candidate (`1.0.0-rc.1`) is being
+tried by hand, on top of the automated tests that cover the core packages. What
+has been run and what has not:
+
+- Run on Linux: the whole test suite (also with the race detector), the
+  benchmarks on a project of 50000 files and a file of 500000 lines, and a
+  start of the program in a pseudo terminal.
+- Being tried now, with real agents: Claude through the Anthropic Messages API
+  (an `http` profile) and through the Agent Client Protocol adapter
+  `claude-agent-acp` (a `process` profile). This covers the keys, the login,
+  the permissions, the diff review, the terminal, the hand over of tasks and
+  the history. Slash commands such as `/compact` are sent to an agent of the
+  process kind as plain text, and whether the adapter handles them is part of
+  the test; an `http` agent has no such commands.
+- Not run yet on real machines: Windows (ConPTY, `cmd.exe`, Credential
+  Manager) and macOS (pseudo terminal, Keychain). That code is built and
+  checked for every release system, but never executed there.
+- Agents of other makers than Anthropic, with an OpenAI compatible service or
+  another ACP program, are not tried yet.
+
+Reports of what works or fails on your system are welcome.
+
 ## Screenshots
 
 These are design mockups of the planned interface, not captures of the
