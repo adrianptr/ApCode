@@ -13,6 +13,9 @@ const (
 	Keep   Op = ' '
 	Insert Op = '+'
 	Remove Op = '-'
+	// Hunk marks a line that says where a group of changes is, such as
+	// "@@ -12,5 +12,6 @@". It comes from Hunks.
+	Hunk Op = '@'
 )
 
 // Line is a line of a difference.
@@ -158,4 +161,42 @@ func Unified(lines []Line, context int) string {
 		i = end
 	}
 	return b.String()
+}
+
+// Hunks cuts a difference to the lines that changed with some lines of context
+// around them, and puts a line of the kind Hunk before each group. A file where
+// only a few lines changed is shown by those, and not whole.
+func Hunks(lines []Line, context int) []Line {
+	type pos struct{ old, new int }
+	at := make([]pos, len(lines)+1)
+	for i, l := range lines {
+		at[i+1] = at[i]
+		if l.Op != Insert {
+			at[i+1].old++
+		}
+		if l.Op != Remove {
+			at[i+1].new++
+		}
+	}
+	var out []Line
+	for i := 0; i < len(lines); {
+		if lines[i].Op == Keep {
+			i++
+			continue
+		}
+		start := max(i-context, 0)
+		end := i
+		for j := i; j < len(lines); j++ {
+			if lines[j].Op != Keep {
+				end = j + 1
+			} else if j-end >= 2*context {
+				break
+			}
+		}
+		end = min(end+context, len(lines))
+		out = append(out, Line{Hunk, fmt.Sprintf("@@ -%d,%d +%d,%d @@", at[start].old+1, at[end].old-at[start].old, at[start].new+1, at[end].new-at[start].new)})
+		out = append(out, lines[start:end]...)
+		i = end
+	}
+	return out
 }

@@ -409,7 +409,7 @@
     "profile.on_limit": "At usage limit",
     "profile.openai": "OpenAI",
     "profile.perm.network": "Network",
-    "profile.perm.outside": "Outside the project",
+    "profile.perm.outside": "Outside project",
     "profile.perm.read": "Read files",
     "profile.perm.run": "Run commands",
     "profile.perm.write": "Write files",

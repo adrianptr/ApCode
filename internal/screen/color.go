@@ -140,6 +140,16 @@ func (c Color) convert(level Level) Color {
 	return Index(uint8(best))
 }
 
+// Components returns the red, green and blue components of a color, and false
+// for the default color of the terminal, which has none known.
+func (c Color) Components() (r, g, b uint8, ok bool) {
+	if c.kind == kindDefault {
+		return 0, 0, 0, false
+	}
+	r, g, b = c.values()
+	return r, g, b, true
+}
+
 // values returns the red, green and blue components of c.
 func (c Color) values() (r, g, b uint8) {
 	switch {

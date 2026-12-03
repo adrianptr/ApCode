@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -815,3 +816,36 @@ func TestSmallPieces(t *testing.T) {
 }
 
 func utf8valid(s string) bool { return strings.ToValidUTF8(s, "") == s }
+
+func TestHunks(t *testing.T) {
+	var old, new strings.Builder
+	for i := range 40 {
+		fmt.Fprintf(&old, "line %d\n", i)
+		switch i {
+		case 5:
+			new.WriteString("line five\n")
+		case 30:
+			new.WriteString("line 30\nextra\n")
+		default:
+			fmt.Fprintf(&new, "line %d\n", i)
+		}
+	}
+	got := Hunks(Diff(old.String(), new.String()), 2)
+	var text []string
+	for _, l := range got {
+		text = append(text, string(rune(l.Op))+l.Text)
+	}
+	joined := strings.Join(text, "|")
+	for _, want := range []string{"@@ -4,5 +4,5 @@", "-line 5", "+line five", "@@ -30,4 +30,5 @@", "+extra"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("no %q in %s", want, joined)
+		}
+	}
+	// What is far from the changes is left out.
+	if strings.Contains(joined, "line 15") || len(got) > 20 {
+		t.Errorf("too much: %d lines", len(got))
+	}
+	if len(Hunks(Diff("a\n", "a\n"), 3)) != 0 {
+		t.Error("hunks of nothing")
+	}
+}

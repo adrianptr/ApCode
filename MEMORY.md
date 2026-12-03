@@ -1035,6 +1035,21 @@ Decisions of the human, taken before the block starts.
 - Push: the commits of phases 8 and 9 are pushed together at the end of phase
   9.
 
+### Screenshots (2026-12-03)
+
+- The images of the README are captures of the program, not mockups. The test
+  `TestScreenshots` (`internal/app/screenshots_test.go`) draws four scenes on a
+  made up project with scripted agents, and writes each screen as an SVG:
+  `APCODE_SCREENSHOTS=/tmp/shots go test -run TestScreenshots ./internal/app`,
+  then `rsvg-convert -w 1366 /tmp/shots/NAME.svg -o docs/screenshots/NAME.png`
+  for `main-blue`, `main-black`, `review` and `settings`. The test is skipped
+  unless the variable is set; `rsvg-convert` (librsvg) and the font DejaVu Sans
+  Mono are needed, and are not part of the project. The screens are 132 by 50
+  cells.
+- Looking at them found a label that did not fit (`Outside the project` in the
+  profile window), now `Outside project`; and the review window showed the whole
+  file, so it shows the changed lines with three lines of context (`Hunks`).
+
 ## Conventions
 
 - Repository content is in English. Conversations follow the human's

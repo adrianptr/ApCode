@@ -409,7 +409,7 @@
     "profile.on_limit": "Al limite d'uso",
     "profile.openai": "OpenAI",
     "profile.perm.network": "Rete",
-    "profile.perm.outside": "Fuori dal progetto",
+    "profile.perm.outside": "Fuori progetto",
     "profile.perm.read": "Leggere file",
     "profile.perm.run": "Eseguire comandi",
     "profile.perm.write": "Scrivere file",

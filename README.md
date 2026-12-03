@@ -48,15 +48,19 @@ Reports of what works or fails on your system are welcome.
 
 ## Screenshots
 
-These are design mockups of the planned interface, not captures of the
-running program.
+These are captures of the running program, drawn by the test
+`TestScreenshots` on a made up project (see
+[MEMORY.md](MEMORY.md) for how they are made). The agents in them are
+scripted, so the conversations show how the program looks and not what a
+particular model would answer.
 
 The main screen: the project bar at the top, the folder tree on the left, the
-code editor with tabs in the center, the git panel on the right, and three
-agents side by side at the bottom. The git panel shows the branch, the commits
-to push and to pull, staged and unstaged changes, untracked files, the
-Operations button, the branches and the history. One agent is asking a question through a poll, another is waiting for
-approval of an edit. The status bar lists the main shortcuts.
+code editor with tabs in the center, and the git panel on the right, with the
+branch, the changes, the untracked files, the operations, the branches and the
+history. At the bottom, two agents side by side (the first has finished a task
+and shows the tools it used, the second is working on a task handed over by the
+first), and below them a terminal that uses the whole width. The status bar
+lists the main shortcuts.
 
 ![Main screen, blue theme](docs/screenshots/main-blue.png)
 
@@ -64,11 +68,17 @@ The same screen with the black theme. Themes are switched at runtime.
 
 ![Main screen, black theme](docs/screenshots/main-black.png)
 
-The settings, on the agents section: each agent profile has its backend,
-model, endpoint, credentials from an environment variable, system prompt,
-permissions, approval policy, limits, context and panel options.
+A change that an agent proposes, shown as a difference to apply or reject. A
+file is written only after Apply.
 
-![Settings](docs/screenshots/settings.png)
+![Review of a change](docs/screenshots/review.png)
+
+The profile of an agent, in the settings: its backend and protocol, the model,
+the name of the variable that holds the key (the key itself is never kept in a
+file), the system prompt, what the agent may do, what it does when its usage
+limit is reached, and its limits.
+
+![Profile of an agent](docs/screenshots/settings.png)
 
 ## Features
 

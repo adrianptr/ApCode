@@ -141,7 +141,7 @@ func (h *agentHost) Review(ctx context.Context, c tools.Change) (bool, error) {
 		case c.Deleted:
 			header = i18n.T("agents.review_delete", c.Path)
 		}
-		view := &diffView{lines: c.Lines}
+		view := &diffView{lines: tools.Hunks(c.Lines, 3)}
 		if h.unsaved(c.Path) {
 			header += "\n" + i18n.T("agents.review_unsaved")
 		}
@@ -401,6 +401,9 @@ func (v *diffView) Draw(c ui.Canvas) {
 			style = th.Added
 		case tools.Remove:
 			style = th.Removed
+		case tools.Hunk:
+			c.Text(0, y, ui.Ellipsis(l.Text, w), c.Secondary())
+			continue
 		}
 		c.Text(0, y, ui.Ellipsis(string(rune(l.Op))+" "+strings.ReplaceAll(l.Text, "\t", "    "), w), style)
 	}
