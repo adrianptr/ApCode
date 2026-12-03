@@ -849,6 +849,39 @@ Decisions of the human, taken before the block starts.
   answer as the two protocols do. The details of the real APIs (for example
   extra fields) may need adjustments when tried with a key.
 
+### Process backend and keys (decided 2026-12-03)
+
+- The `process` backend speaks the Agent Client Protocol over the standard
+  input and output of the program in `command`, which starts in the project
+  folder.
+- What ApCode gives to an ACP agent: reading and writing files through ApCode
+  (with the diff review and the limits of the tools), commands (with the
+  approvals of the tools), and the requests of permission as the dialogs Allow
+  Once, Allow for This Session and Deny.
+- Environment of the program: the one of ApCode without the variables named in
+  `credentials_env` of the other profiles. The variable of its own profile is
+  set to its key.
+- When the program ends by itself it is started again, up to three times in a
+  row; after that the panel says that the agent stopped, with the last lines
+  that the program wrote on its error output.
+- Keys: the settings still hold only the name of the variable, never the key.
+  The key is looked up in this order: the environment variable, the key store
+  of the system, and the memory of the session. When none has it, a window asks
+  for it (the text is hidden), and it is kept in the key store when that exists,
+  and else only in memory. It is never written in a file. This holds for the
+  `http` and the `process` backends. The settings window can set and forget the
+  key of a profile.
+- The key store uses no new dependency: `security` on macOS, `secret-tool` on
+  Linux when it is installed, and Credential Manager with `golang.org/x/sys` on
+  Windows. On macOS the key is an argument of `security` while it is stored, so
+  another program of the same user could see it for a moment.
+- Login: the agent says which methods of login it has; ApCode asks which one to
+  use in a window, and runs the login that the agent asks for, opening the
+  address that the agent gives in the browser when there is one, or else
+  showing it to copy.
+- Tests: a small ACP agent of the tests covers the protocol. Real agents are
+  tried by hand with the user.
+
 ## Conventions
 
 - Repository content is in English. Conversations follow the human's
