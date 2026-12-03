@@ -6,6 +6,7 @@ import (
 
 	"github.com/aptecstudio/apcode/internal/agent"
 	"github.com/aptecstudio/apcode/internal/settings"
+	"github.com/aptecstudio/apcode/internal/tools"
 )
 
 // fakeAgent is an agent that the test drives: it says nothing until it is told.
@@ -17,6 +18,7 @@ type fakeAgent struct {
 	cancelled int
 	stopped   bool
 	failSend  error
+	tools     *tools.Set
 }
 
 func (f *fakeAgent) Send(turn int, text string) error {
@@ -46,8 +48,8 @@ func (f *fakeAgent) say(kind agent.Kind, text string) {
 func fakeBackend(t *testing.T) *[]*fakeAgent {
 	t.Helper()
 	var started []*fakeAgent
-	restore := agent.Register(settings.BackendHTTP, func(p settings.Profile) (agent.Agent, error) {
-		f := &fakeAgent{profile: p, events: make(chan agent.Event, 64)}
+	restore := agent.Register(settings.BackendHTTP, func(p settings.Profile, env agent.Env) (agent.Agent, error) {
+		f := &fakeAgent{profile: p, events: make(chan agent.Event, 64), tools: env.Tools}
 		started = append(started, f)
 		return f, nil
 	})
@@ -289,7 +291,7 @@ func TestAgentWithoutBackend(t *testing.T) {
 	h.typeText("hello")
 	h.press("enter")
 	h.expect("The agent is not running.")
-	restore := agent.Register(settings.BackendHTTP, func(settings.Profile) (agent.Agent, error) {
+	restore := agent.Register(settings.BackendHTTP, func(settings.Profile, agent.Env) (agent.Agent, error) {
 		return &fakeAgent{events: make(chan agent.Event, 8)}, nil
 	})
 	defer restore()

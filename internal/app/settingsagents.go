@@ -129,7 +129,7 @@ type profileDialog struct {
 	name, model, target, credentials *ui.TextField
 	backend                          *ui.RadioGroup
 	prompt                           *editor.Editor
-	permissions                      [4]*ui.RadioGroup
+	permissions                      [5]*ui.RadioGroup
 	tokens, seconds, steps           number
 }
 
@@ -159,12 +159,12 @@ func newProfileDialog(s *settingsDialog, p settings.Profile) *profileDialog {
 	}
 	d.prompt.Reset(p.SystemPrompt)
 	d.prompt.Keys = nil
-	current := [4]string{p.Permissions.Read, p.Permissions.Write, p.Permissions.Run, p.Permissions.Network}
+	current := [5]string{p.Permissions.Read, p.Permissions.Write, p.Permissions.Run, p.Permissions.Network, p.Permissions.Outside}
 	for i := range d.permissions {
 		d.permissions[i] = &ui.RadioGroup{Horizontal: true, Selected: max(slicesIndex(policies, current[i]), 0),
 			Options: []string{i18n.T("profile.deny"), i18n.T("profile.ask"), i18n.T("profile.allow")}}
 	}
-	d.dialog = &ui.Dialog{Width: 72, Height: 26, Body: d}
+	d.dialog = &ui.Dialog{Width: 72, Height: 27, Body: d}
 	d.dialog.Buttons = []*ui.Button{
 		{Label: i18n.T("button.ok"), OnPress: d.ok},
 		{Label: i18n.T("button.cancel"), OnPress: d.dialog.Close},
@@ -195,6 +195,7 @@ func (d *profileDialog) result() (settings.Profile, error) {
 		Permissions: settings.Permissions{
 			Read: policies[d.permissions[0].Selected], Write: policies[d.permissions[1].Selected],
 			Run: policies[d.permissions[2].Selected], Network: policies[d.permissions[3].Selected],
+			Outside: policies[d.permissions[4].Selected],
 		},
 		Limits: settings.Limits{MaxTokens: tokens, TimeoutSeconds: seconds, MaxSteps: steps},
 	}
@@ -245,11 +246,11 @@ func (d *profileDialog) Draw(c ui.Canvas) {
 	d.prompt.Draw(c.Sub(ui.Rect{X: labelWidth, Y: 6, W: field, H: 3}))
 	for i, name := range [...]string{
 		i18n.T("profile.perm.read"), i18n.T("profile.perm.write"),
-		i18n.T("profile.perm.run"), i18n.T("profile.perm.network"),
+		i18n.T("profile.perm.run"), i18n.T("profile.perm.network"), i18n.T("profile.perm.outside"),
 	} {
 		row(10+i, name, d.permissions[i], 1)
 	}
-	y := 15
+	y := 16
 	c.Text(0, y, i18n.T("profile.limits"), c.Base())
 	x := labelWidth
 	for _, l := range []struct {

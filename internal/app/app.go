@@ -57,6 +57,9 @@ type App struct {
 	pending    sync.WaitGroup // The background work to finish before exiting.
 	// inline makes background work run at once, for the tests.
 	inline bool
+	// queue holds what was posted to the interface in a test, with the lock.
+	queue   []func()
+	queueMu sync.Mutex
 }
 
 // New returns an application with the given folders open as projects.

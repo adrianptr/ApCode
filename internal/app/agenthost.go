@@ -1,0 +1,343 @@
+package app
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/aptecstudio/apcode/internal/agent"
+	"github.com/aptecstudio/apcode/internal/i18n"
+	"github.com/aptecstudio/apcode/internal/input"
+	"github.com/aptecstudio/apcode/internal/tools"
+	"github.com/aptecstudio/apcode/internal/ui"
+)
+
+// post runs a function in the goroutine of the interface. The tests have no
+// loop, so there the functions wait in a queue until flush runs them.
+func (a *App) post(f func()) {
+	if !a.inline {
+		a.ui.Post(f)
+		return
+	}
+	a.queueMu.Lock()
+	a.queue = append(a.queue, f)
+	a.queueMu.Unlock()
+}
+
+// flush runs the functions that were posted, in a test.
+func (a *App) flush() {
+	for {
+		a.queueMu.Lock()
+		queue := a.queue
+		a.queue = nil
+		a.queueMu.Unlock()
+		if len(queue) == 0 {
+			return
+		}
+		for _, f := range queue {
+			f()
+		}
+	}
+}
+
+// agentHost is what the tools of an agent use to reach the user and the
+// editor. Its methods are called from the goroutine of the agent: what they
+// show is posted to the interface, and what needs an answer waits for it.
+type agentHost struct {
+	a    *App
+	g    *agentPanel
+	base int // The calls of the agent before this host, which share the conversation.
+}
+
+// newToolSet makes the tools of the agent of a panel.
+func (g *agentPanel) newToolSet() (*tools.Set, error) {
+	a := g.p.app
+	var hidden []string
+	for _, p := range a.config.Agents.Profiles {
+		if p.CredentialsEnv != "" {
+			hidden = append(hidden, p.CredentialsEnv)
+		}
+	}
+	return tools.New(tools.Config{
+		Root:        g.p.root,
+		Permissions: g.profile.Permissions,
+		Host:        &agentHost{a: a, g: g, base: g.calls},
+		HideEnv:     hidden,
+	})
+}
+
+// wait gives the answer of a dialog, or stops when the context ends, taking the
+// dialog away.
+func wait[T any](ctx context.Context, a *App, answer <-chan T, closeDialog func()) (T, error) {
+	select {
+	case v := <-answer:
+		return v, nil
+	case <-ctx.Done():
+		a.post(closeDialog)
+		var zero T
+		return zero, ctx.Err()
+	}
+}
+
+// Approve asks the user to allow a request.
+func (h *agentHost) Approve(ctx context.Context, r tools.Request) (tools.Decision, error) {
+	answer := make(chan tools.Decision, 1)
+	var dialog *ui.Dialog
+	h.a.post(func() {
+		name, detail := h.g.profile.Name, ellipsize(r.Detail, 400)
+		title, text := i18n.T("agents.approve_run_title"), i18n.T("agents.approve_run", name, detail)
+		switch r.Kind {
+		case tools.OutsideProject:
+			title, text = i18n.T("agents.approve_outside_title"), i18n.T("agents.approve_outside", name, detail)
+		case tools.ReadFiles:
+			title, text = i18n.T("agents.approve_read_title"), i18n.T("agents.approve_read", name, detail)
+		}
+		reply := func(d tools.Decision) func() { return func() { answer <- d } }
+		dialog = h.a.ui.Message(title, text,
+			&ui.Button{Label: i18n.T("agents.allow_once"), OnPress: reply(tools.Once)},
+			&ui.Button{Label: i18n.T("agents.allow_session"), OnPress: reply(tools.Session)},
+			&ui.Button{Label: i18n.T("agents.deny"), OnPress: reply(tools.Denied)})
+		// Nothing is done by pressing enter at once, or escape.
+		dialog.Default = 2
+		dialog.OnCancel = reply(tools.Denied)
+		h.a.ui.Focus(dialog.Buttons[2])
+	})
+	return wait(ctx, h.a, answer, func() {
+		if dialog != nil {
+			dialog.Close()
+		}
+	})
+}
+
+// ellipsize cuts a long text.
+func ellipsize(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n]) + "..."
+	}
+	return s
+}
+
+// Review shows a change, and reports whether the user accepts it.
+func (h *agentHost) Review(ctx context.Context, c tools.Change) (bool, error) {
+	answer := make(chan bool, 1)
+	var dialog *ui.Dialog
+	h.a.post(func() {
+		header := i18n.T("agents.review_edit", c.Path)
+		switch {
+		case c.Created:
+			header = i18n.T("agents.review_new", c.Path)
+		case c.Deleted:
+			header = i18n.T("agents.review_delete", c.Path)
+		}
+		view := &diffView{lines: c.Lines}
+		if h.unsaved(c.Path) {
+			header += "\n" + i18n.T("agents.review_unsaved")
+		}
+		rows := 3
+		dialog = &ui.Dialog{
+			Title: i18n.T("agents.review_title"), Width: 90, Height: 30,
+			Body: stack{{&ui.Label{Text: header}, rows}, {view, 100}},
+		}
+		reply := func(ok bool) func() {
+			return func() {
+				dialog.Close()
+				answer <- ok
+			}
+		}
+		dialog.Buttons = []*ui.Button{
+			{Label: i18n.T("agents.apply"), OnPress: reply(true)},
+			{Label: i18n.T("agents.reject"), OnPress: reply(false)},
+		}
+		dialog.Default = 1
+		dialog.OnCancel = func() { answer <- false }
+		h.a.ui.Open(dialog)
+	})
+	return wait(ctx, h.a, answer, func() {
+		if dialog != nil {
+			dialog.Close()
+		}
+	})
+}
+
+// unsaved reports whether a file of the project is open with changes that are
+// not saved.
+func (h *agentHost) unsaved(path string) bool {
+	for _, d := range h.g.p.docs {
+		if d.rel == path && d.modified() {
+			return true
+		}
+	}
+	return false
+}
+
+// Show tells about the progress of a call.
+func (h *agentHost) Show(act tools.Activity) {
+	h.a.post(func() {
+		g := h.g
+		call := h.base + act.ID
+		g.calls = max(g.calls, call)
+		state := agent.ToolRunning
+		switch act.State {
+		case tools.Done:
+			state = agent.ToolDone
+		case tools.Failed:
+			state = agent.ToolFailed
+		}
+		g.conv.Activity(call, act.Title, act.Text, state)
+	})
+}
+
+// Changed tells that a file was written or deleted: the tree and the editor
+// follow, unless the user has changes in the editor, which the conflict
+// handling of saving takes care of.
+func (h *agentHost) Changed(path string) {
+	h.a.post(func() {
+		p := h.g.p
+		p.tree.refresh()
+		for _, d := range p.docs {
+			if filepath.Clean(d.path) != filepath.Clean(path) && !sameFile(d.path, path) {
+				continue
+			}
+			if !d.modified() {
+				d.load()
+			}
+		}
+		p.updateTabs()
+		h.a.refreshGit()
+	})
+}
+
+// sameFile reports whether two paths lead to the same file.
+func sameFile(a, b string) bool {
+	x, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	y, err := os.Stat(b)
+	return err == nil && os.SameFile(x, y)
+}
+
+// Open shows a file in the editor. The focus stays where it was, so that the
+// user keeps writing.
+func (h *agentHost) Open(rel string) error {
+	h.a.post(func() {
+		focused := h.a.ui.Focused()
+		h.g.p.openFile(rel)
+		h.a.ui.Focus(focused)
+	})
+	return nil
+}
+
+// Ask puts a poll to the user.
+func (h *agentHost) Ask(ctx context.Context, q tools.Poll) (tools.Answer, error) {
+	answer := make(chan tools.Answer, 1)
+	var overlay *pollOverlay
+	h.a.post(func() {
+		overlay = &pollOverlay{Poll: &ui.Poll{
+			Title:    i18n.T("agents.poll_title", h.g.profile.Name),
+			Question: q.Question,
+			Options:  q.Options,
+			Multiple: q.Multiple,
+		}}
+		overlay.OnSubmit = func(a ui.PollAnswer) {
+			h.a.ui.Close(overlay)
+			reply := tools.Answer{Other: a.Other, Skipped: a.Skipped}
+			for _, i := range a.Selected {
+				reply.Selected = append(reply.Selected, q.Options[i])
+			}
+			answer <- reply
+		}
+		h.a.ui.Open(overlay)
+	})
+	return wait(ctx, h.a, answer, func() {
+		if overlay != nil {
+			h.a.ui.Close(overlay)
+		}
+	})
+}
+
+// pollOverlay shows a poll above the screen. The poll draws its own window.
+type pollOverlay struct {
+	*ui.Poll
+}
+
+// Bounds covers the screen, and the poll centers itself in it.
+func (o *pollOverlay) Bounds(w, h int) ui.Rect {
+	return ui.Rect{W: w, H: h}
+}
+
+// diffView shows the lines of a difference, which can be scrolled.
+type diffView struct {
+	lines  []tools.Line
+	offset int
+	height int
+}
+
+// Draw shows the lines, with the added ones and the removed ones in color.
+func (v *diffView) Draw(c ui.Canvas) {
+	w, h := c.Size()
+	v.height = h
+	c.Interactive(v)
+	v.offset = max(min(v.offset, len(v.lines)-h), 0)
+	th := c.Theme()
+	for y := 0; y < h && v.offset+y < len(v.lines); y++ {
+		l := v.lines[v.offset+y]
+		style := c.Base()
+		switch l.Op {
+		case tools.Insert:
+			style = th.Added
+		case tools.Remove:
+			style = th.Removed
+		}
+		c.Text(0, y, ui.Ellipsis(string(rune(l.Op))+" "+strings.ReplaceAll(l.Text, "\t", "    "), w), style)
+	}
+}
+
+// HandleKey scrolls with the arrows and the page keys.
+func (v *diffView) HandleKey(k input.Key) bool {
+	if k.Mod != 0 {
+		return false
+	}
+	page := max(v.height-1, 1)
+	switch k.Code {
+	case input.KeyUp:
+		v.offset--
+	case input.KeyDown:
+		v.offset++
+	case input.KeyPageUp:
+		v.offset -= page
+	case input.KeyPageDown:
+		v.offset += page
+	case input.KeyHome:
+		v.offset = 0
+	case input.KeyEnd:
+		v.offset = len(v.lines)
+	default:
+		return false
+	}
+	v.offset = max(v.offset, 0)
+	return true
+}
+
+// Handle scrolls with the wheel.
+func (v *diffView) Handle(ev input.Event) bool {
+	m, ok := ev.(input.Mouse)
+	if !ok {
+		return false
+	}
+	switch m.Button {
+	case input.WheelUp:
+		v.offset = max(v.offset-3, 0)
+	case input.WheelDown:
+		v.offset += 3
+	default:
+		return false
+	}
+	return true
+}
+
+// Hints describes the keys of the view.
+func (v *diffView) Hints() []ui.Hint {
+	return []ui.Hint{{Key: "up/down", Text: "scroll"}, {Key: "pgup/pgdn", Text: "scroll"}}
+}

@@ -8,12 +8,24 @@ const (
 	User      Role = "user"
 	Assistant Role = "assistant"
 	Note      Role = "note" // Something that ApCode tells, such as an error.
+	Tool      Role = "tool" // The use of a tool by the agent.
+)
+
+// The states of a tool block.
+const (
+	ToolRunning = iota
+	ToolDone
+	ToolFailed
 )
 
 // Message is one entry of a conversation.
 type Message struct {
 	Role Role   `json:"role"`
 	Text string `json:"text"`
+	// The next fields describe the block of a tool.
+	Title string `json:"title,omitempty"`
+	Call  int    `json:"call,omitempty"` // The number of the call, to update the block.
+	State int    `json:"state,omitempty"`
 }
 
 // Conversation is the messages that were exchanged with an agent. An answer
@@ -61,4 +73,21 @@ func (c *Conversation) Close() {
 // Writing reports whether an answer is arriving.
 func (c *Conversation) Writing() bool {
 	return c.open
+}
+
+// Activity shows the use of a tool: it starts a block for a new call, and
+// updates the one of a call that is known. The answer that was arriving ends,
+// so that what the agent says next goes after the block.
+func (c *Conversation) Activity(call int, title, text string, state int) {
+	c.open = false
+	for i := len(c.messages) - 1; i >= 0; i-- {
+		m := &c.messages[i]
+		if m.Role == Tool && m.Call == call {
+			m.Title, m.Text, m.State = title, text, state
+			c.revision++
+			return
+		}
+	}
+	c.messages = append(c.messages, Message{Role: Tool, Title: title, Text: text, Call: call, State: state})
+	c.revision++
 }

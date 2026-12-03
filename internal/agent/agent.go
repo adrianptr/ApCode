@@ -10,6 +10,7 @@ import (
 
 	"github.com/aptecstudio/apcode/internal/i18n"
 	"github.com/aptecstudio/apcode/internal/settings"
+	"github.com/aptecstudio/apcode/internal/tools"
 )
 
 // Kind says what an event is.
@@ -50,8 +51,15 @@ type Agent interface {
 	Events() <-chan Event
 }
 
+// Env is what the interface gives to a backend besides the profile.
+type Env struct {
+	// Tools are the tools that the agent may use, already tied to the
+	// permissions of the profile and to the project.
+	Tools *tools.Set
+}
+
 // Factory starts an agent from a profile.
-type Factory func(profile settings.Profile) (Agent, error)
+type Factory func(profile settings.Profile, env Env) (Agent, error)
 
 var (
 	mu        sync.Mutex
@@ -77,12 +85,12 @@ func Register(backend string, f Factory) (restore func()) {
 }
 
 // New starts an agent from a profile, with the backend that it names.
-func New(profile settings.Profile) (Agent, error) {
+func New(profile settings.Profile, env Env) (Agent, error) {
 	mu.Lock()
 	f := factories[profile.Backend]
 	mu.Unlock()
 	if f == nil {
 		return nil, errors.New(i18n.T("agent.backend_unavailable", profile.Backend))
 	}
-	return f(profile)
+	return f(profile, env)
 }

@@ -35,6 +35,7 @@ type agentPanel struct {
 	turn    int  // The number of the last message sent.
 	closing bool // Whether the panel is being closed, so that the end of the agent is expected.
 	height  int  // The rows of the conversation, as last drawn.
+	calls   int  // The tool calls so far, to number the ones of a new agent.
 }
 
 func (a *App) newAgentPanel(p *project, profile settings.Profile) *agentPanel {
@@ -50,7 +51,11 @@ func (a *App) newAgentPanel(p *project, profile settings.Profile) *agentPanel {
 // start runs the agent of the profile. When it cannot, the panel says why, and
 // the agent can be started again with Restart.
 func (g *agentPanel) start() {
-	ag, err := agent.New(g.profile)
+	set, err := g.newToolSet()
+	var ag agent.Agent
+	if err == nil {
+		ag, err = agent.New(g.profile, agent.Env{Tools: set})
+	}
 	if err != nil {
 		g.agent, g.status = nil, agentStopped
 		g.conv.Add(agent.Note, err.Error())
@@ -282,6 +287,8 @@ const (
 	labelLine lineKind = iota
 	textLine
 	noteLine
+	addedLine
+	removedLine
 )
 
 type transcriptLine struct {
@@ -301,6 +308,10 @@ func (t *transcript) layout(width int) []transcriptLine {
 		if i > 0 {
 			t.lines = append(t.lines, transcriptLine{})
 		}
+		if m.Role == agent.Tool {
+			t.lines = append(t.lines, toolLines(m, width)...)
+			continue
+		}
 		kind, label := textLine, t.g.profile.Name
 		switch m.Role {
 		case agent.User:
@@ -318,6 +329,47 @@ func (t *transcript) layout(width int) []transcriptLine {
 	}
 	t.width, t.revision, t.name = width, conv.Revision(), t.g.profile.Name
 	return t.lines
+}
+
+// toolBody is the most rows that the block of a tool shows: the last ones.
+const toolBody = 12
+
+// toolLines draws the block of a tool: what it does, how it is going, and the
+// end of its text. A change is shown with its added and removed lines in color.
+func toolLines(m agent.Message, width int) []transcriptLine {
+	state := i18n.T("agents.status.call_running")
+	switch m.State {
+	case agent.ToolDone:
+		state = i18n.T("agents.status.call_done")
+	case agent.ToolFailed:
+		state = i18n.T("agents.status.call_failed")
+	}
+	title := ui.Ellipsis(m.Title, max(width-len(state)-4, 1))
+	lines := []transcriptLine{{title + " (" + state + ")", labelLine}}
+	coloured := false
+	for _, prefix := range []string{"edit ", "write ", "delete "} {
+		coloured = coloured || strings.HasPrefix(m.Title, prefix)
+	}
+	var body []transcriptLine
+	for _, row := range strings.Split(strings.TrimRight(m.Text, "\n"), "\n") {
+		if m.Text == "" {
+			break
+		}
+		kind := noteLine
+		switch {
+		case coloured && strings.HasPrefix(row, "+"):
+			kind = addedLine
+		case coloured && strings.HasPrefix(row, "-"):
+			kind = removedLine
+		}
+		for _, part := range ui.Wrap(row, max(width-2, 1)) {
+			body = append(body, transcriptLine{"  " + part, kind})
+		}
+	}
+	if len(body) > toolBody {
+		body = append([]transcriptLine{{"  ...", noteLine}}, body[len(body)-toolBody:]...)
+	}
+	return append(lines, body...)
 }
 
 // scrollBy moves the view up by a number of rows, or down when it is negative.
@@ -341,6 +393,10 @@ func (t *transcript) Draw(c ui.Canvas) {
 			style = th.Bright
 		case noteLine:
 			style = th.Dim
+		case addedLine:
+			style = th.Added
+		case removedLine:
+			style = th.Removed
 		}
 		c.Text(0, y, line.text, style)
 	}

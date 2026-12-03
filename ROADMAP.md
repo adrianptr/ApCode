@@ -126,12 +126,12 @@ is released when every phase is complete.
 - [ ] External process backend for command-line agents, with the Agent Client
       Protocol.
 - [x] Integrated terminal panel, with a pseudo terminal on every system.
-- [ ] Tool set: read file, list directory, search, propose edit, write file,
+- [x] Tool set: read file, list directory, search, propose edit, write file,
       run command, open file in the editor, ask a poll.
-- [ ] Permission checks and approval prompts for writes and commands.
-- [ ] Diff preview before applying edits.
+- [x] Permission checks and approval prompts for writes and commands.
+- [x] Diff preview before applying edits.
 - [x] Agent panels side by side, from one to many, each closable.
-- [ ] Polls from agents rendered as interactive dialogs.
+- [x] Polls from agents rendered as interactive dialogs.
 - [ ] Conversation history per agent and per project, kept in the folder of
       the user.
 - [ ] Agents of a project reopened from its session.

@@ -125,6 +125,7 @@ func (c *check) profile(p *Profile, path string) (ok bool) {
 	}{
 		{"read", &p.Permissions.Read}, {"write", &p.Permissions.Write},
 		{"run", &p.Permissions.Run}, {"network", &p.Permissions.Network},
+		{"outside", &p.Permissions.Outside},
 	} {
 		c.choice(path+".permissions."+f.name, f.v, []string{Deny, Ask, Allow}, Ask)
 	}

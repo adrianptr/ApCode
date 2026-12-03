@@ -100,6 +100,7 @@ type Permissions struct {
 	Write   string `json:"write"`   // Write files.
 	Run     string `json:"run"`     // Run commands.
 	Network string `json:"network"` // Reach the network.
+	Outside string `json:"outside"` // Reach files outside the project.
 }
 
 // Limits keeps an agent from running without end. A zero means no limit.
@@ -190,7 +191,7 @@ func Defaults() Global {
 // DefaultPermissions is what a new profile may do: read, and ask before
 // anything else.
 func DefaultPermissions() Permissions {
-	return Permissions{Read: Allow, Write: Ask, Run: Ask, Network: Deny}
+	return Permissions{Read: Allow, Write: Ask, Run: Ask, Network: Deny, Outside: Ask}
 }
 
 // Parse reads the configuration of the user. The settings that are not valid

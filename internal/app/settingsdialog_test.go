@@ -239,7 +239,7 @@ func TestSettingsAgents(t *testing.T) {
 	h.typeText("Be brief.")
 	// Write files: deny. Run commands: allow.
 	h.press("tab", "tab", "left", "tab", "right")
-	h.press("tab", "tab", "tab", "ctrl+a")
+	h.press("tab", "tab", "tab", "tab", "ctrl+a")
 	h.typeText("30")
 	h.press("alt+o")
 	h.reject("New Profile")
@@ -264,7 +264,7 @@ func TestSettingsAgents(t *testing.T) {
 	want := settings.Profile{
 		Name: "web", Backend: settings.BackendHTTP, Model: "a-model", Endpoint: "https://example.org/v1",
 		CredentialsEnv: "MY_KEY", SystemPrompt: "Be brief.",
-		Permissions: settings.Permissions{Read: settings.Allow, Write: settings.Deny, Run: settings.Allow, Network: settings.Deny},
+		Permissions: settings.Permissions{Read: settings.Allow, Write: settings.Deny, Run: settings.Allow, Network: settings.Deny, Outside: settings.Ask},
 		Limits:      settings.Limits{MaxTokens: 0, TimeoutSeconds: 30},
 	}
 	if p[0] != want {

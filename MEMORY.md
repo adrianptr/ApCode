@@ -765,6 +765,49 @@ Decisions of the human, taken before the block starts.
   of the settings. The environment variables of the agent keys are not passed
   to the commands.
 
+### Agent tools: as built (2026-12-03)
+
+- Package `internal/tools`: twelve tools (`read_file`, `list_dir`, `search`,
+  `edit_file`, `write_file`, `delete_file`, `run_command`, `git_status`,
+  `git_diff`, `git_log`, `open_file`, `ask_user`). A backend lists them with
+  `Set.Definitions()` and runs a call with `Set.Call`. The set reaches the
+  user only through a `Host`, which the application implements
+  (`internal/app/agenthost.go`). A backend gets its set in `agent.Env`, so the
+  signature of `agent.Factory` and `agent.New` changed.
+- Permissions: `read`, `write` and `run` of the profile say deny, ask or
+  allow. A tool that is denied is not offered to the model. A new permission,
+  `outside`, decides what happens with a path outside the project (default
+  ask), and the settings window has a row for it. Ask for `write` shows the
+  diff dialog (Apply, Reject; Reject is the default); allow writes at once. In
+  both cases the conversation keeps the block with the lines changed.
+- Answers for the session: "Allow for This Session" holds until the agent is
+  restarted. For a command it holds for its program, when the line is a simple
+  command; a line with `;`, `&`, `|`, quotes, `$` and the like is its own key,
+  so allowing `go` does not allow `go test; rm -rf ~`. For a path outside the
+  project it holds for its folder. Read has one key for the session.
+- Files: read, write and delete go through `internal/textfile`, so encodings
+  and line endings are kept and writes are atomic. `.git` and `.apcode` cannot
+  be written. Paths are resolved through symbolic links before the check.
+  Search skips `.git` and `node_modules`, binary files and files over 2 MiB.
+- Limits (fixed here): a read returns at most 2000 lines or 256 KiB, a listing
+  500 entries, a search 100 matches (lines cut at 300 characters), the git
+  tools 64 KiB. A command returns the last 24 KiB of its output and its exit
+  code, runs two minutes unless the call asks for less or more (at most ten
+  minutes), and is stopped when the time is over or the turn is cancelled.
+- Commands run in a pseudo terminal with the shell of the system (`/bin/sh -c`,
+  `cmd.exe /C`), in the project folder or a folder inside it. The environment
+  is the one of ApCode without the variables named in `credentials_env` of the
+  profiles, and with `NO_COLOR=1`, `PAGER=cat` and `GIT_PAGER=cat`. The escape
+  sequences are removed from the output.
+- Polls use `ui.Poll` as an overlay over the screen, with the options and a
+  free answer; skipping gives the model a note.
+- Not done: the key that opens a running command in a real terminal, which the
+  decision of this day mentions. The output is read in the conversation. It
+  needs a terminal panel that adopts a running process, and waits for a
+  decision.
+- Not run on a real Windows: the command tool and `cmd.exe /C` are only
+  compiled for it; the tests of the commands need a Unix shell.
+
 ## Conventions
 
 - Repository content is in English. Conversations follow the human's
@@ -781,5 +824,5 @@ Decisions of the human, taken before the block starts.
   the integrated terminal.
 - Which command line agents are tried first with the Agent Client Protocol,
   and how ApCode finds them (the `command` of the profile, as now).
-- The limits of each tool (sizes, time, number of results) are to be fixed
-  while building the tools.
+- Whether the key that opens a running command in a terminal is worth the
+  work of a terminal that adopts a process.
