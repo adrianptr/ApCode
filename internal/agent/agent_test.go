@@ -63,3 +63,39 @@ func TestRegistry(t *testing.T) {
 	}
 	first()
 }
+
+func TestConversationLoadAndActivity(t *testing.T) {
+	var c Conversation
+	c.Append("partial")
+	rev := c.Revision()
+	c.Load([]Message{{Role: User, Text: "q"}, {Role: Assistant, Text: "a"}})
+	if len(c.Messages()) != 2 || c.Writing() || c.Revision() == rev {
+		t.Errorf("after Load: %+v writing %t", c.Messages(), c.Writing())
+	}
+	// The messages that were loaded are not shared with the caller.
+	source := []Message{{Role: User, Text: "x"}}
+	c.Load(source)
+	source[0].Text = "changed"
+	if c.Messages()[0].Text != "x" {
+		t.Error("Load kept the slice of the caller")
+	}
+
+	// A call starts a block, which later updates with the same number change.
+	c.Append("an answer arriving")
+	c.Activity(7, "$ ls", "", ToolRunning)
+	if c.Writing() {
+		t.Error("a tool block left the answer open")
+	}
+	c.Activity(7, "$ ls", "a.go", ToolDone)
+	c.Activity(8, "read a.go", "", ToolRunning)
+	msgs := c.Messages()
+	if len(msgs) != 4 || msgs[2].Role != Tool || msgs[2].Text != "a.go" || msgs[2].State != ToolDone || msgs[3].Call != 8 {
+		t.Errorf("messages %+v", msgs)
+	}
+	// What the agent says next is a new answer, after the blocks.
+	c.Append("more")
+	if msgs = c.Messages(); len(msgs) != 5 || msgs[4].Role != Assistant {
+		t.Errorf("messages %+v", msgs)
+	}
+	c.Close()
+}

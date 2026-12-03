@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/aptecstudio/apcode/internal/settings"
 )
@@ -589,3 +590,228 @@ func TestNotesAndHandoff(t *testing.T) {
 		t.Error("a handoff without an agent")
 	}
 }
+
+func TestDirectAccess(t *testing.T) {
+	perm := permissive()
+	perm.Write = settings.Ask
+	s, h, root := newSet(t, perm)
+	write(t, filepath.Join(root, "a.txt"), "one\ntwo\nthree\nfour\n")
+	ctx := context.Background()
+
+	// Reading all, or a part, or nothing at all.
+	if got, err := s.ReadText(ctx, "a.txt", 0, 0); err != nil || got != "one\ntwo\nthree\nfour\n" {
+		t.Errorf("all: %q, %v", got, err)
+	}
+	if got, _ := s.ReadText(ctx, filepath.Join(root, "a.txt"), 2, 2); got != "two\nthree\n" {
+		t.Errorf("part: %q", got)
+	}
+	if got, _ := s.ReadText(ctx, "a.txt", 3, 0); got != "three\nfour\n" {
+		t.Errorf("from a line: %q", got)
+	}
+	if got, _ := s.ReadText(ctx, "a.txt", 99, 5); got != "" {
+		t.Errorf("past the end: %q", got)
+	}
+	if _, err := s.ReadText(ctx, "missing.txt", 0, 0); err != ErrNotFound {
+		t.Errorf("missing: %v", err)
+	}
+	if _, err := s.ReadText(ctx, "../outside.txt", 0, 0); err == nil {
+		t.Error("outside the project")
+	}
+
+	// Writing is reviewed, and a rejection leaves the file.
+	h.review = false
+	if err := s.WriteText(ctx, "a.txt", "new\n"); err != ErrDenied {
+		t.Errorf("rejected write: %v", err)
+	}
+	h.review = true
+	if err := s.WriteText(ctx, "a.txt", "one\ntwo\nthree\nfour\n"); err != nil {
+		t.Errorf("a write that changes nothing: %v", err)
+	}
+	if len(h.changes) != 1 {
+		t.Errorf("changes %d: an equal text was reviewed", len(h.changes))
+	}
+	if err := s.WriteText(ctx, "sub/dir/b.txt", "b\r\nc\n"); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(root, "sub", "dir", "b.txt")); string(data) != "b\nc\n" {
+		t.Errorf("new file %q", data)
+	}
+	if err := s.WriteText(ctx, ".git/config", "x"); err == nil {
+		t.Error("the data of git was written")
+	}
+	// Writing denied.
+	perm.Write = settings.Deny
+	denied, _, _ := newSetAt(t, root, perm)
+	if err := denied.WriteText(ctx, "created.txt", "x"); err != ErrNotAllowed {
+		t.Errorf("denied: %v", err)
+	}
+}
+
+func TestPermissionAndChoose(t *testing.T) {
+	s, h, _ := newSet(t, permissive())
+	ctx := context.Background()
+	h.decision = Session
+	if d, err := s.Permission(ctx, "edit a.go", "k1"); err != nil || d != Session {
+		t.Errorf("first: %v %v", d, err)
+	}
+	// The same key is not asked again, and another one is.
+	if d, _ := s.Permission(ctx, "edit a.go", "k1"); d != Once || len(h.requests) != 1 {
+		t.Errorf("second: %v, %d requests", d, len(h.requests))
+	}
+	h.decision = Denied
+	if d, _ := s.Permission(ctx, "run it", "k2"); d != Denied || h.requests[1].Kind != AgentPermission {
+		t.Errorf("other key: %v %+v", d, h.requests)
+	}
+	bare := &Set{cfg: Config{}, allowed: map[string]bool{}}
+	if d, err := bare.Permission(ctx, "x", "k"); d != Denied || err != nil {
+		t.Errorf("no host: %v %v", d, err)
+	}
+
+	h.answer = Answer{Selected: []string{"b"}}
+	if i, ok, err := s.Choose(ctx, "which?", []string{"a", "b", "c"}); err != nil || !ok || i != 1 {
+		t.Errorf("choose: %d %t %v", i, ok, err)
+	}
+	h.answer = Answer{Skipped: true}
+	if _, ok, _ := s.Choose(ctx, "which?", []string{"a"}); ok {
+		t.Error("a skipped question was answered")
+	}
+	h.answer = Answer{Selected: []string{"zzz"}}
+	if _, ok, _ := s.Choose(ctx, "which?", []string{"a"}); ok {
+		t.Error("an unknown option was chosen")
+	}
+	if _, _, err := bare.Choose(ctx, "q", nil); err == nil {
+		t.Error("no one to ask")
+	}
+}
+
+func TestTerminals(t *testing.T) {
+	shellTest(t)
+	perm := permissive()
+	perm.Run = settings.Ask
+	s, h, root := newSet(t, perm)
+	ctx := context.Background()
+
+	h.decision = Denied
+	if _, err := s.StartTerminal(ctx, "sh", []string{"-c", "true"}, "", 0); err != ErrDenied {
+		t.Errorf("denied: %v", err)
+	}
+	h.decision = Once
+	term, err := s.StartTerminal(ctx, "sh", []string{"-c", "echo out-1; echo err-1 >&2; exit 3"}, "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, err := term.Wait(ctx)
+	if err != nil || code != 3 {
+		t.Errorf("wait: %d %v", code, err)
+	}
+	text, truncated, exited, exitCode := term.Output()
+	if !strings.Contains(text, "out-1") || !strings.Contains(text, "err-1") || truncated || !exited || exitCode != 3 {
+		t.Errorf("output %q truncated %t exited %t code %d", text, truncated, exited, exitCode)
+	}
+	term.Release()
+	term.Release()
+
+	// A command that runs is read while it runs, and can be killed.
+	h.decision = Session
+	slow, err := s.StartTerminal(ctx, "sh", []string{"-c", "echo started; sleep 30"}, "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		text, _, exited, _ := slow.Output()
+		if strings.Contains(text, "started") {
+			if exited {
+				t.Error("exited too soon")
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no output: %q", text)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+	if _, err := slow.Wait(waitCtx); err == nil {
+		t.Error("waited for a command that runs")
+	}
+	cancel()
+	slow.Kill()
+	if _, err := slow.Wait(ctx); err != nil {
+		t.Errorf("wait after kill: %v", err)
+	}
+	slow.Release()
+
+	// The folder is checked like any path, and the output has a limit.
+	write(t, filepath.Join(root, "sub", "f"), "")
+	in, err := s.StartTerminal(ctx, "ls", nil, "sub", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.Wait(ctx)
+	if text, _, _, _ := in.Output(); !strings.Contains(text, "f") {
+		t.Errorf("ls: %q", text)
+	}
+	if _, err := s.StartTerminal(ctx, "ls", nil, "../..", 0); err == nil {
+		t.Error("a folder outside the project")
+	}
+	big, _ := s.StartTerminal(ctx, "sh", []string{"-c", "head -c 5000 /dev/zero | tr '\\0' 'x'"}, "", 100)
+	big.Wait(ctx)
+	if text, truncated, _, _ := big.Output(); len(text) > 100 || !truncated {
+		t.Errorf("limit: %d bytes, truncated %t", len(text), truncated)
+	}
+	if _, err := s.StartTerminal(ctx, "no-such-program-here", nil, "", 0); err == nil {
+		t.Error("a missing program started")
+	}
+}
+
+func TestSmallPieces(t *testing.T) {
+	// Escape sequences of every kind are cleaned.
+	got := cleanOutput([]byte("\x1b(0box\x1b)B\x1b]0;title\x1b\\text\x1bPdevice\x07rest\x1b[?25l\x1b7\x1b"))
+	if strings.Contains(got, "\x1b") || !strings.Contains(got, "box") || !strings.Contains(got, "text") {
+		t.Errorf("cleaned %q", got)
+	}
+	if got := cleanOutput([]byte("ab\bc\x00\x7f\n")); got != "ac" {
+		t.Errorf("backspace %q", got)
+	}
+	if orDash("") != "(none)" || orDash("main") != "main" || orSpace(0) != ' ' || orSpace('M') != 'M' {
+		t.Error("git helpers")
+	}
+	if !protected(".git/x") || !protected(".apcode") || protected("src/.git") {
+		t.Error("protected")
+	}
+	if prog, args := shell("echo hi"); prog == "" || len(args) != 2 || args[1] != "echo hi" {
+		t.Errorf("shell %q %v", prog, args)
+	}
+	// Notes are cut at their limit without breaking a character.
+	s, _, root := newSet(t, permissive())
+	write(t, filepath.Join(root, NotesPath), strings.Repeat("é", maxNotes))
+	if n := s.Notes(); len(n) > maxNotes || !utf8valid(n) {
+		t.Errorf("notes of %d bytes", len(n))
+	}
+	// The arguments of a call must be JSON.
+	if _, err := s.Call(context.Background(), "read_file", []byte("{not json")); err == nil {
+		t.Error("bad arguments were accepted")
+	}
+	if _, err := s.Call(context.Background(), "read_file", nil); err == nil {
+		t.Error("missing arguments were accepted")
+	}
+	// A host that is not there denies what needs the user.
+	bare, err := New(Config{Root: root, Permissions: settings.Permissions{Read: settings.Allow, Write: settings.Ask, Run: settings.Ask, Outside: settings.Ask}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, args := range map[string]map[string]any{
+		"write_file": {"path": "x.txt", "content": "y"}, "run_command": {"command": "echo"}, "open_file": {"path": "a"},
+		"ask_user": {"question": "q"}, "handoff": {"agent": "a", "task": "t"},
+	} {
+		if _, err := use(t, bare, name, args); err == nil {
+			t.Errorf("%s worked without a host", name)
+		}
+	}
+	if _, err := New(Config{Root: filepath.Join(root, "missing")}); err == nil {
+		t.Error("a missing root")
+	}
+}
+
+func utf8valid(s string) bool { return strings.ToValidUTF8(s, "") == s }

@@ -529,3 +529,178 @@ func TestNotesAreInTheSystemPrompt(t *testing.T) {
 		t.Errorf("body %s", body)
 	}
 }
+
+func TestErrorMessages(t *testing.T) {
+	resp := func(status int) *http.Response { return &http.Response{StatusCode: status} }
+	cases := map[string]string{
+		`{"error":{"message":"nested"}}`: "nested",
+		`{"error":"plain string"}`:       "plain string",
+		`{"message":"top level"}`:        "top level",
+		`not json at all`:                "not json at all",
+		``:                               "Bad Gateway",
+		strings.Repeat("x", 500):         strings.Repeat("x", 300) + "...",
+	}
+	for body, want := range cases {
+		if got := errorMessage([]byte(body), resp(502)); got != want {
+			t.Errorf("%q: got %q, want %q", body[:min(len(body), 20)], got, want)
+		}
+	}
+	if got := cleanNetError(fmt.Errorf(`Post "http://x/y": dial tcp: connection refused`)); got != "connection refused" {
+		t.Errorf("net error %q", got)
+	}
+	if got := cleanNetError(fmt.Errorf("plain")); got != "plain" {
+		t.Errorf("plain %q", got)
+	}
+	for _, e := range []*apiError{{message: "down"}, {status: 429, message: "slow"}, {status: 400, message: "bad"}} {
+		if apiMessage(e) == nil || e.Error() == "" {
+			t.Errorf("no message for %+v", e)
+		}
+	}
+	if !retriable(&apiError{}) || !retriable(&apiError{status: 529}) || retriable(&apiError{status: 400}) {
+		t.Error("retriable")
+	}
+	if got := resetWait(http.Header{"Retry-After": {"Wed, 21 Oct 2037 07:28:00 GMT"}}, time.Now()); got < time.Hour {
+		t.Errorf("date wait %v", got)
+	}
+	if got := resetWait(http.Header{}, time.Now()); got != 0 {
+		t.Errorf("no headers: %v", got)
+	}
+}
+
+func TestStreamFailures(t *testing.T) {
+	waits := noSleep(t)
+	_ = waits
+	// The service reports an error in the middle of the stream, before any
+	// text: it is retried; after text, it is told.
+	overloaded := func(w http.ResponseWriter, r *http.Request) {
+		sse(w, `{"type":"error","error":{"type":"overloaded_error","message":"busy now"}}`)
+	}
+	f := newFixture(t, settings.ProtocolAnthropic, nil, overloaded, anthropicText("fine"))
+	if answer, _, last := f.ask("go"); last.Kind != agent.Done || answer != "fine" {
+		t.Errorf("retry: %q %+v", answer, last)
+	}
+	afterText := func(w http.ResponseWriter, r *http.Request) {
+		sse(w, `{"type":"content_block_start","index":0,"content_block":{"type":"text"}}`,
+			`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"partial"}}`,
+			`{"type":"error","error":{"type":"api_error","message":"broke"}}`)
+	}
+	f = newFixture(t, settings.ProtocolAnthropic, nil, afterText)
+	answer, _, last := f.ask("go")
+	if last.Kind != agent.Error || answer != "partial" || f.svc.count() != 1 || !strings.Contains(last.Err.Error(), "broke") {
+		t.Errorf("after text: %q %+v requests %d", answer, last, f.svc.count())
+	}
+	// A stream of the other protocol that carries an error.
+	f = newFixture(t, settings.ProtocolOpenAI, nil, func(w http.ResponseWriter, r *http.Request) {
+		sse(w, `{"error":{"message":"model not found"}}`)
+	})
+	if _, _, last = f.ask("go"); last.Kind != agent.Error || !strings.Contains(last.Err.Error(), "model not found") {
+		t.Errorf("openai error: %+v", last)
+	}
+	// A cut answer is noted, and a call to an unknown tool is a result.
+	f = newFixture(t, settings.ProtocolOpenAI, nil, func(w http.ResponseWriter, r *http.Request) {
+		sse(w, `{"choices":[{"delta":{"content":"long"},"finish_reason":"length"}]}`, "[DONE]")
+	})
+	if _, notes, last := f.ask("go"); last.Kind != agent.Done || len(notes) != 1 || !strings.Contains(notes[0], "cut") {
+		t.Errorf("cut: %v %+v", notes, last)
+	}
+	f = newFixture(t, settings.ProtocolOpenAI, nil, openaiTool("", "", "no_such_tool", `{broken`), openaiText("done"))
+	if _, _, last = f.ask("go"); last.Kind != agent.Done {
+		t.Fatalf("unknown tool: %+v", last)
+	}
+	again := jsonOf(f.svc.requests[1])
+	if !strings.Contains(again, "unknown tool") || !strings.Contains(again, "call_1_0") {
+		t.Errorf("second request %s", again)
+	}
+}
+
+func TestCancelDuringTools(t *testing.T) {
+	// The turn is cancelled while a tool runs: the model must still get a
+	// result for each call at the next turn.
+	root := t.TempDir()
+	started := make(chan struct{})
+	host := &blockingHost{started: started}
+	set, err := tools.New(tools.Config{Root: root, Permissions: settings.Permissions{
+		Read: settings.Allow, Write: settings.Allow, Run: settings.Ask, Outside: settings.Deny,
+	}, Host: host})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := newService(t,
+		openaiTool("", "c1", "run_command", `{"command": "echo hi"}`),
+		openaiText("recovered"))
+	p := settings.Profile{Backend: settings.BackendHTTP, Protocol: settings.ProtocolOpenAI, Model: "m", Endpoint: svc.URL}
+	b, err := New(p, agent.Env{Tools: set, Root: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Stop()
+	f := &fixture{t: t, b: b, svc: svc}
+	if err := b.Send(1, "run it"); err != nil {
+		t.Fatal(err)
+	}
+	<-started
+	b.Cancel()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if err := b.Send(2, "next"); err == nil {
+			break
+		} else if time.Now().After(deadline) {
+			t.Fatalf("still busy: %v", err)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	f.turn = 2
+	for ev := range b.Events() {
+		if ev.Turn == 2 && ev.Kind == agent.Done {
+			break
+		}
+	}
+	body := jsonOf(svc.requests[len(svc.requests)-1])
+	if !strings.Contains(body, "c1") || !strings.Contains(body, "cancelled") {
+		t.Errorf("the call got no result: %s", body)
+	}
+}
+
+// blockingHost holds an approval until the call is cancelled.
+type blockingHost struct {
+	started chan struct{}
+}
+
+func (h *blockingHost) Approve(ctx context.Context, r tools.Request) (tools.Decision, error) {
+	close(h.started)
+	<-ctx.Done()
+	return tools.Denied, ctx.Err()
+}
+func (h *blockingHost) Review(context.Context, tools.Change) (bool, error) { return false, nil }
+func (h *blockingHost) Show(tools.Activity)                                {}
+func (h *blockingHost) Changed(string)                                     {}
+func (h *blockingHost) Open(string) error                                  { return nil }
+func (h *blockingHost) Ask(context.Context, tools.Poll) (tools.Answer, error) {
+	return tools.Answer{}, nil
+}
+func (h *blockingHost) Handoff(context.Context, string, string) (string, error) { return "", nil }
+
+func TestRegisterAndNoTools(t *testing.T) {
+	restore := Register()
+	if _, err := agent.New(settings.Profile{Backend: settings.BackendHTTP, Model: "m", Protocol: settings.ProtocolOpenAI}, agent.Env{}); err != nil {
+		t.Errorf("registered backend: %v", err)
+	}
+	restore()
+	if _, err := agent.New(settings.Profile{Backend: settings.BackendHTTP, Model: "m"}, agent.Env{}); err == nil {
+		t.Error("the backend stayed registered")
+	}
+	// An agent with no tools answers a call of the model with an error.
+	svc := newService(t, openaiTool("", "c", "read_file", `{}`), openaiText("ok"))
+	b, err := New(settings.Profile{Backend: settings.BackendHTTP, Protocol: settings.ProtocolOpenAI, Model: "m", Endpoint: svc.URL}, agent.Env{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Stop()
+	f := &fixture{t: t, b: b, svc: svc}
+	if _, _, last := f.ask("go"); last.Kind != agent.Done {
+		t.Errorf("last %+v", last)
+	}
+	if !strings.Contains(jsonOf(svc.requests[1]), "no tools") {
+		t.Errorf("request %s", jsonOf(svc.requests[1]))
+	}
+}

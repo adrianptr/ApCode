@@ -99,3 +99,67 @@ func TestWriteReadOnly(t *testing.T) {
 		t.Error("a read only file was replaced")
 	}
 }
+
+func TestNamesAndWriteEdges(t *testing.T) {
+	for e, want := range map[Encoding]string{UTF8: "utf-8", UTF8BOM: "utf-8 bom", UTF16LE: "utf-16le", UTF16BE: "utf-16be", Latin1: "latin-1"} {
+		if e.String() != want {
+			t.Errorf("%d: %q", e, e.String())
+		}
+	}
+	if (Format{}).EOL() != "lf" || (Format{CRLF: true}).EOL() != "crlf" {
+		t.Error("EOL")
+	}
+
+	dir := t.TempDir()
+	// A folder is not a file, for reading, for the stamp and for writing.
+	if _, _, _, err := Read(dir); err != ErrNotRegular {
+		t.Errorf("Read(dir) = %v", err)
+	}
+	if _, err := Current(dir); err != ErrNotRegular {
+		t.Errorf("Current(dir) = %v", err)
+	}
+	if _, err := Write(dir, "x", Format{}); err == nil {
+		t.Error("a folder was written")
+	}
+	if _, err := Current(filepath.Join(dir, "missing")); err == nil {
+		t.Error("the stamp of a missing file")
+	}
+
+	// A file without the permission to write is not replaced.
+	path := filepath.Join(dir, "ro.txt")
+	if err := os.WriteFile(path, []byte("old"), 0o444); err != nil {
+		t.Fatal(err)
+	}
+	if os.Getuid() != 0 {
+		if _, err := Write(path, "new", Format{}); err == nil {
+			t.Error("a read only file was replaced")
+		}
+	}
+	// A link is followed, and the target keeps its permissions.
+	target := filepath.Join(dir, "target.txt")
+	os.WriteFile(target, []byte("old"), 0o600)
+	link := filepath.Join(dir, "link.txt")
+	if err := os.Symlink(target, link); err == nil {
+		if _, err := Write(link, "through the link", Format{}); err != nil {
+			t.Fatal(err)
+		}
+		if data, _ := os.ReadFile(target); string(data) != "through the link" {
+			t.Errorf("target %q", data)
+		}
+		if info, _ := os.Stat(target); info.Mode().Perm() != 0o600 {
+			t.Errorf("mode %v", info.Mode())
+		}
+		if info, _ := os.Lstat(link); info.Mode()&os.ModeSymlink == 0 {
+			t.Error("the link was replaced")
+		}
+	}
+	// The stamp changes with the content.
+	a, _ := Write(filepath.Join(dir, "s.txt"), "one", Format{})
+	b, _ := Write(filepath.Join(dir, "s.txt"), "two", Format{})
+	if a == b {
+		t.Error("the stamps are equal")
+	}
+	if cur, _ := Current(filepath.Join(dir, "s.txt")); cur != b {
+		t.Error("Current differs from Write")
+	}
+}
