@@ -63,7 +63,7 @@ Planned (see [ROADMAP.md](ROADMAP.md)):
 - Blue and black themes, switchable at runtime
 - Every section of the screen can be hidden
 - Keyboard and mouse support
-- Integrated terminal panels next to the agents, with a real terminal emulator
+- Integrated terminal panels in a full-width row below the agents, with a real terminal emulator
 - Interface in English, with language packs: Italian is the first one
 
 ## Requirements

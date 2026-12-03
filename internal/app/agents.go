@@ -21,26 +21,45 @@ type bottomPanel interface {
 	stop()
 }
 
-// agentsArea draws the panels of the bottom row of a project side by side, or
-// a message when there is none.
+// agentsArea draws the agents of a project side by side, or a message when
+// there is no panel at all.
 type agentsArea struct {
 	p *project
 }
 
-// Draw shows the panels, each in its own frame.
+// Draw shows the agents, each in its own frame.
 func (r *agentsArea) Draw(c ui.Canvas) {
 	p := r.p
-	w, h := c.Size()
 	if len(p.panels) == 0 {
 		p.agentPanel.text = i18n.T("agents.none", p.app.ui.Keys.Label(cmdNewAgent), p.app.ui.Keys.Label(cmdNewTerminal))
 		(&ui.Frame{Title: i18n.T("pane.agents"), Body: p.agentPanel}).Draw(c)
 		return
 	}
+	drawPanels(c, p.agents)
+}
+
+// terminalsArea draws the terminals of a project side by side, in a row of the
+// full width of the window.
+type terminalsArea struct {
+	p *project
+}
+
+// Draw shows the terminals, each in its own frame.
+func (r *terminalsArea) Draw(c ui.Canvas) {
+	drawPanels(c, r.p.terminals)
+}
+
+// drawPanels draws panels side by side, each in its own frame.
+func drawPanels[P bottomPanel](c ui.Canvas, panels []P) {
+	w, h := c.Size()
 	const gap = 1
-	n := len(p.panels)
+	n := len(panels)
+	if n == 0 {
+		return
+	}
 	each := (w - gap*(n-1)) / n
 	x := 0
-	for i, g := range p.panels {
+	for i, g := range panels {
 		width := each
 		if i == n-1 {
 			width = w - x
@@ -51,6 +70,13 @@ func (r *agentsArea) Draw(c ui.Canvas) {
 	}
 }
 
+// arrange shows the rows of the bottom area that have something to show: the
+// agents above, the terminals below. Hiding the area hides both.
+func (p *project) arrange() {
+	p.agentsPane.Hidden = p.hideBottom || (len(p.agents) == 0 && len(p.terminals) > 0)
+	p.terminalsPane.Hidden = p.hideBottom || len(p.terminals) == 0
+}
+
 // removePanel takes a panel out of the row, and moves the focus to a neighbor
 // or to the empty section.
 func (p *project) removePanel(g bottomPanel) {
@@ -59,6 +85,7 @@ func (p *project) removePanel(g bottomPanel) {
 		return
 	}
 	p.panels = slices.Delete(p.panels, i, i+1)
+	p.arrange()
 	if len(p.panels) == 0 {
 		p.app.ui.Focus(p.agentPanel)
 		return
@@ -98,7 +125,8 @@ func (a *App) startAgent(p *project, profile settings.Profile) {
 	p.agents = append(p.agents, g)
 	p.panels = append(p.panels, g)
 	p.lastAgent = g
-	p.agentsPane.Hidden = false
+	p.hideBottom = false
+	p.arrange()
 	a.ui.Focus(g.input)
 }
 

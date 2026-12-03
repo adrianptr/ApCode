@@ -212,13 +212,13 @@ func TestTerminalEndAndClose(t *testing.T) {
 	}
 }
 
-func TestTerminalNextToAgents(t *testing.T) {
+func TestTerminalBelowAgents(t *testing.T) {
 	started := fakeBackend(t)
 	h := shellHarness(t)
 	h.profiles("web")
 	p := h.a.current()
 
-	// Agents and terminals share the row, in the order they were opened.
+	// Agents share a row, and the terminals take the row below it.
 	h.press("f4", "f5", "f4")
 	if len(p.panels) != 3 || len(*started) != 2 || len(p.terminals) != 1 {
 		t.Fatalf("panels %d, agents %d, terminals %d", len(p.panels), len(*started), len(p.terminals))
@@ -227,6 +227,22 @@ func TestTerminalNextToAgents(t *testing.T) {
 		t.Errorf("the second panel is %T", p.panels[1])
 	}
 	h.expect("web (ready)", "Terminal")
+	agentsRow, terminalRow := -1, -1
+	for i, row := range strings.Split(h.text(), "\n") {
+		if strings.Contains(row, "web (ready)") && agentsRow < 0 {
+			agentsRow = i
+		}
+		if strings.Contains(row, "Terminal") && terminalRow < 0 {
+			terminalRow = i
+			// The frame of the terminal spans the whole window.
+			if strings.Count(row, "\u2554") != 1 || !strings.HasSuffix(strings.TrimSpace(row), "\u2557") {
+				t.Errorf("the terminal is not alone in its row: %q", row)
+			}
+		}
+	}
+	if agentsRow < 0 || terminalRow <= agentsRow {
+		t.Errorf("agents at row %d, terminal at row %d", agentsRow, terminalRow)
+	}
 	// f6 visits all of them, and the menu closes only a terminal.
 	seen := map[any]bool{}
 	for range 8 {

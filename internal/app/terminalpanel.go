@@ -93,7 +93,8 @@ func (a *App) startTerminal(p *project) {
 	p.terminals = append(p.terminals, g)
 	p.panels = append(p.panels, g)
 	p.lastTerminal = g
-	p.agentsPane.Hidden = false
+	p.hideBottom = false
+	p.arrange()
 	a.ui.Focus(g)
 }
 

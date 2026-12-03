@@ -730,6 +730,18 @@ Decisions of the human, taken before the block starts.
   `darwin`, `darwin/arm64` and `freebsd`. The Linux tests use a real shell.
   The program was also run end to end in a pseudo terminal on Linux.
 
+### Position of the terminals (decided 2026-12-03)
+
+- The terminals are not in the row of the agents any more. The bottom area has
+  two rows: the agents on top, side by side, and below them the terminals, side
+  by side, using the whole width of the window. This replaces the decision
+  "panel beside the agents" of 2026-12-02.
+- A row with nothing to show is hidden: with terminals and no agents only the
+  terminals are shown, and the empty-area message appears only when there is no
+  panel at all. `f8` hides and shows both rows, and the session keeps the height
+  of each row (`terminals_height`). `f6` visits the agents, then the terminals.
+  `alt+shift+up` and `alt+shift+down` move the boundary under the editor.
+
 ### Agent tools, permissions and edits (decided 2026-12-03)
 
 - Tool set: read a file, list a folder, search text, propose an edit (with a

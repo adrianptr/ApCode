@@ -55,9 +55,10 @@ type Session struct {
 	HideGit      bool `json:"hide_git,omitempty"`
 	HideAgents   bool `json:"hide_agents,omitempty"`
 
-	ExplorerWidth int `json:"explorer_width,omitempty"`
-	GitWidth      int `json:"git_width,omitempty"`
-	AgentsHeight  int `json:"agents_height,omitempty"`
+	ExplorerWidth   int `json:"explorer_width,omitempty"`
+	GitWidth        int `json:"git_width,omitempty"`
+	AgentsHeight    int `json:"agents_height,omitempty"`
+	TerminalsHeight int `json:"terminals_height,omitempty"`
 }
 
 // Store reads and writes the state. Dir is the configuration folder of ApCode

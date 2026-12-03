@@ -73,7 +73,7 @@ func (a *App) bind() {
 
 	u.Bind(cmdExplorer, "explorer", false, a.toggle(func(p *project) *ui.Pane { return p.explorer }), "ctrl+b")
 	u.Bind(cmdGit, "git", false, a.toggle(func(p *project) *ui.Pane { return p.gitPane }), "ctrl+g")
-	u.Bind(cmdAgents, "agents", false, a.toggle(func(p *project) *ui.Pane { return p.agentsPane }), "f8")
+	u.Bind(cmdAgents, "agents", false, a.toggleBottom, "f8")
 	u.Bind(cmdProjectBar, "project bar", false, a.toggleProjectBar, "f7")
 	u.Bind(cmdWider, "wider panel", false, func() { a.widen(2) }, "alt+shift+right")
 	u.Bind(cmdNarrower, "narrower panel", false, func() { a.widen(-2) }, "alt+shift+left")
@@ -176,11 +176,14 @@ func (a *App) nextSection(p *project) {
 		sections = append(sections, d.handler())
 	}
 	add(p.gitPane, p.git.files)
-	if !p.agentsPane.Hidden {
+	if !p.hideBottom {
 		if len(p.panels) == 0 {
 			sections = append(sections, p.agentPanel)
 		}
-		for _, g := range p.panels {
+		for _, g := range p.agents {
+			sections = append(sections, g.focusTarget())
+		}
+		for _, g := range p.terminals {
 			sections = append(sections, g.focusTarget())
 		}
 	}
@@ -202,6 +205,15 @@ func (a *App) toggle(pane func(*project) *ui.Pane) func() {
 			section := pane(p)
 			section.Hidden = !section.Hidden
 		}
+	}
+}
+
+// toggleBottom shows or hides the agents and the terminals of the active
+// project.
+func (a *App) toggleBottom() {
+	if p := a.current(); p != nil {
+		p.hideBottom = !p.hideBottom
+		p.arrange()
 	}
 }
 

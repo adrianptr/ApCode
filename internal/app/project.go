@@ -16,9 +16,10 @@ import (
 
 // The sizes of the sections of a new project.
 const (
-	explorerWidth = 28
-	gitWidth      = 30
-	agentsHeight  = 8
+	explorerWidth   = 28
+	gitWidth        = 30
+	agentsHeight    = 8
+	terminalsHeight = 10
 )
 
 // project is an open folder with its own view.
@@ -42,8 +43,10 @@ type project struct {
 	lastTerminal *terminalPanel // The terminal that had the focus last.
 	lastAgent    *agentPanel    // The agent that had the focus last.
 
-	explorer, editor, gitPane, agentsPane *ui.Pane
-	columns, rows                         *ui.Split
+	hideBottom bool // Whether the user hid the agents and the terminals.
+
+	explorer, editor, gitPane, agentsPane, terminalsPane *ui.Pane
+	columns, rows                                        *ui.Split
 }
 
 func newProject(a *App, root string) *project {
@@ -63,7 +66,8 @@ func newProject(a *App, root string) *project {
 	p.gitPane = &ui.Pane{Widget: &ui.Frame{Body: p.git}, Size: gitWidth, Min: 16}
 	p.columns = &ui.Split{Gap: 1, Panes: []*ui.Pane{p.explorer, p.editor, p.gitPane}}
 	p.agentsPane = &ui.Pane{Widget: &agentsArea{p}, Size: agentsHeight, Min: 4}
-	p.rows = &ui.Split{Vertical: true, Panes: []*ui.Pane{{Widget: p.columns, Min: 6}, p.agentsPane}}
+	p.terminalsPane = &ui.Pane{Widget: &terminalsArea{p}, Size: terminalsHeight, Min: 4, Hidden: true}
+	p.rows = &ui.Split{Vertical: true, Panes: []*ui.Pane{{Widget: p.columns, Min: 6}, p.agentsPane, p.terminalsPane}}
 	p.translate()
 	return p
 }
@@ -214,14 +218,15 @@ func within(base, rel string) bool {
 // session returns the state to restore next time.
 func (p *project) session() state.Session {
 	s := state.Session{
-		Expanded:      p.tree.expandedPaths(),
-		Selected:      p.tree.selection().rel,
-		HideExplorer:  p.explorer.Hidden,
-		HideGit:       p.gitPane.Hidden,
-		HideAgents:    p.agentsPane.Hidden,
-		ExplorerWidth: p.explorer.Size,
-		GitWidth:      p.gitPane.Size,
-		AgentsHeight:  p.agentsPane.Size,
+		Expanded:        p.tree.expandedPaths(),
+		Selected:        p.tree.selection().rel,
+		HideExplorer:    p.explorer.Hidden,
+		HideGit:         p.gitPane.Hidden,
+		HideAgents:      p.hideBottom,
+		ExplorerWidth:   p.explorer.Size,
+		GitWidth:        p.gitPane.Size,
+		AgentsHeight:    p.agentsPane.Size,
+		TerminalsHeight: p.terminalsPane.Size,
 	}
 	for i, d := range p.docs {
 		// Differences are not restored.
@@ -272,11 +277,12 @@ func (p *project) restore(s state.Session) {
 
 	p.explorer.Hidden = s.HideExplorer
 	p.gitPane.Hidden = s.HideGit
-	p.agentsPane.Hidden = s.HideAgents
+	p.hideBottom = s.HideAgents
+	p.arrange()
 	for _, size := range []struct {
 		pane  *ui.Pane
 		saved int
-	}{{p.explorer, s.ExplorerWidth}, {p.gitPane, s.GitWidth}, {p.agentsPane, s.AgentsHeight}} {
+	}{{p.explorer, s.ExplorerWidth}, {p.gitPane, s.GitWidth}, {p.agentsPane, s.AgentsHeight}, {p.terminalsPane, s.TerminalsHeight}} {
 		if size.saved > 0 {
 			size.pane.Size = max(size.saved, size.pane.Min)
 		}
