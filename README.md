@@ -63,6 +63,7 @@ Planned (see [ROADMAP.md](ROADMAP.md)):
 - Blue and black themes, switchable at runtime
 - Every section of the screen can be hidden
 - Keyboard and mouse support
+- Integrated terminal panels next to the agents, with a real terminal emulator
 - Interface in English, with language packs: Italian is the first one
 
 ## Requirements
@@ -206,6 +207,9 @@ read or written back.
 | `internal/input` | Input events and escape sequence decoder |
 | `internal/screen` | Colors, cell buffer and renderer |
 | `internal/width` | Cell width of Unicode characters |
+| `internal/vt` | Terminal emulator: escape sequences, screen grid and keys |
+| `internal/pty` | Programs in a pseudo terminal: Linux, macOS and ConPTY on Windows |
+| `internal/agent` | The agent interface, its events and conversations |
 | `internal/i18n` | Texts of the interface, languages and language packs |
 | `internal/app` | Main screen, projects, folder tree and open files |
 | `internal/editor` | The code editor widget |

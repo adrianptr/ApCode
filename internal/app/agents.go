@@ -8,8 +8,21 @@ import (
 	"github.com/aptecstudio/apcode/internal/ui"
 )
 
-// agentsArea draws the panels of the agents of a project side by side, or a
-// message when there is none.
+// bottomPanel is a panel of the bottom row: an agent or a terminal.
+type bottomPanel interface {
+	ui.Widget
+	// panelTitle is the title of the frame of the panel.
+	panelTitle() string
+	// focusTarget is the widget that takes the focus when the panel does.
+	focusTarget() ui.Handler
+	// drain takes what arrived from the program that runs in the panel.
+	drain()
+	// stop ends the program that runs in the panel.
+	stop()
+}
+
+// agentsArea draws the panels of the bottom row of a project side by side, or
+// a message when there is none.
 type agentsArea struct {
 	p *project
 }
@@ -18,23 +31,45 @@ type agentsArea struct {
 func (r *agentsArea) Draw(c ui.Canvas) {
 	p := r.p
 	w, h := c.Size()
-	if len(p.agents) == 0 {
-		p.agentPanel.text = i18n.T("agents.none", p.app.ui.Keys.Label(cmdNewAgent))
+	if len(p.panels) == 0 {
+		p.agentPanel.text = i18n.T("agents.none", p.app.ui.Keys.Label(cmdNewAgent), p.app.ui.Keys.Label(cmdNewTerminal))
 		(&ui.Frame{Title: i18n.T("pane.agents"), Body: p.agentPanel}).Draw(c)
 		return
 	}
 	const gap = 1
-	n := len(p.agents)
+	n := len(p.panels)
 	each := (w - gap*(n-1)) / n
 	x := 0
-	for i, g := range p.agents {
+	for i, g := range p.panels {
 		width := each
 		if i == n-1 {
 			width = w - x
 		}
 		g.drain()
-		(&ui.Frame{Title: g.title(), Body: g}).Draw(c.Sub(ui.Rect{X: x, W: max(width, 0), H: h}))
+		(&ui.Frame{Title: g.panelTitle(), Body: g}).Draw(c.Sub(ui.Rect{X: x, W: max(width, 0), H: h}))
 		x += width + gap
+	}
+}
+
+// removePanel takes a panel out of the row, and moves the focus to a neighbor
+// or to the empty section.
+func (p *project) removePanel(g bottomPanel) {
+	i := slices.Index(p.panels, g)
+	if i < 0 {
+		return
+	}
+	p.panels = slices.Delete(p.panels, i, i+1)
+	if len(p.panels) == 0 {
+		p.app.ui.Focus(p.agentPanel)
+		return
+	}
+	p.app.ui.Focus(p.panels[min(i, len(p.panels)-1)].focusTarget())
+}
+
+// stopPanels stops the programs of all the panels of the bottom row.
+func (p *project) stopPanels() {
+	for _, g := range p.panels {
+		g.stop()
 	}
 }
 
@@ -56,18 +91,12 @@ func (p *project) activeAgent() *agentPanel {
 	return nil
 }
 
-// stopAgents stops every agent of the project.
-func (p *project) stopAgents() {
-	for _, g := range p.agents {
-		g.stop()
-	}
-}
-
 // startAgent opens the panel of a new agent, and gives it the focus.
 func (a *App) startAgent(p *project, profile settings.Profile) {
 	g := a.newAgentPanel(p, profile)
 	g.start()
 	p.agents = append(p.agents, g)
+	p.panels = append(p.panels, g)
 	p.lastAgent = g
 	p.agentsPane.Hidden = false
 	a.ui.Focus(g.input)
@@ -83,7 +112,7 @@ func (a *App) newAgent() {
 	profiles := a.config.Agents.Profiles
 	switch {
 	case len(profiles) == 0:
-		a.settingsDialog(5)
+		a.settingsDialog(6)
 	case len(profiles) == 1:
 		a.startAgent(p, profiles[0])
 	default:
@@ -124,13 +153,7 @@ func (a *App) closeAgent(p *project, g *agentPanel) {
 		if p.lastAgent == g {
 			p.lastAgent = nil
 		}
-		// The focus goes to the next panel, or to the empty section.
-		switch {
-		case len(p.agents) == 0:
-			a.ui.Focus(p.agentPanel)
-		default:
-			a.ui.Focus(p.agents[min(i, len(p.agents)-1)].input)
-		}
+		p.removePanel(g)
 	}
 	if g.status != agentWorking {
 		remove()

@@ -69,6 +69,23 @@ type Git struct {
 	Diverged string `json:"diverged"`
 }
 
+// The folders where a terminal starts.
+const (
+	StartProject = "project"
+	StartHome    = "home"
+)
+
+// Terminal holds the options of the integrated terminal.
+type Terminal struct {
+	// Shell is the program that a terminal runs. It is empty for the shell of
+	// the user, or for the command interpreter of Windows.
+	Shell string `json:"shell,omitempty"`
+	// Scrollback is the number of lines kept after they scroll off.
+	Scrollback int `json:"scrollback"`
+	// StartIn is the folder where a terminal starts: StartProject or StartHome.
+	StartIn string `json:"start_in"`
+}
+
 // Appearance holds the options of the look of the interface.
 type Appearance struct {
 	Theme string `json:"theme"`
@@ -136,6 +153,7 @@ type Global struct {
 	Appearance Appearance `json:"appearance"`
 	Editor     Editor     `json:"editor"`
 	Git        Git        `json:"git"`
+	Terminal   Terminal   `json:"terminal"`
 	// Keys replaces the keys of commands: the name of a command, and its keys.
 	Keys   map[string][]string `json:"keys,omitempty"`
 	Agents Agents              `json:"agents"`
@@ -165,6 +183,7 @@ func Defaults() Global {
 		Appearance: Appearance{Theme: theme.Blue, ProjectBar: true},
 		Editor:     Editor{Indent: IndentAuto, IndentWidth: 4, TabWidth: 4},
 		Git:        Git{RefreshSeconds: 2, History: 50, Diverged: PullAsk},
+		Terminal:   Terminal{Scrollback: 5000, StartIn: StartProject},
 	}
 }
 

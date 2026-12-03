@@ -1,6 +1,8 @@
 package app
 
 import (
+	"strings"
+
 	"github.com/aptecstudio/apcode/internal/i18n"
 	"github.com/aptecstudio/apcode/internal/settings"
 	"github.com/aptecstudio/apcode/internal/ui"
@@ -295,4 +297,47 @@ func (g *gitSection) draw(_ *settingsDialog, c ui.Canvas) {
 	y = numberRow(c, y, i18n.T("settings.git.history"), g.history)
 	y = label(c, y+1, i18n.T("settings.git.diverged"))
 	g.diverged.Draw(c.Sub(ui.Rect{Y: y, W: w, H: len(g.diverged.Options)}))
+}
+
+// terminalSection holds the options of the integrated terminal.
+type terminalSection struct {
+	shell      *ui.TextField
+	scrollback number
+	start      *ui.RadioGroup
+}
+
+var startFolders = []string{settings.StartProject, settings.StartHome}
+
+func newTerminalSection(s *settingsDialog) *terminalSection {
+	return &terminalSection{shell: s.a.newField(""), scrollback: s.a.newNumber(0), start: &ui.RadioGroup{}}
+}
+
+func (t *terminalSection) title() string { return i18n.T("settings.section.terminal") }
+
+func (t *terminalSection) load(s *settingsDialog) {
+	t.shell.SetText(s.g.Terminal.Shell)
+	t.scrollback.SetText(itoa(s.g.Terminal.Scrollback))
+	t.start.Options = []string{i18n.T("settings.terminal.project"), i18n.T("settings.terminal.home")}
+	t.start.Selected = max(slicesIndex(startFolders, s.g.Terminal.StartIn), 0)
+}
+
+func (t *terminalSection) apply(s *settingsDialog) error {
+	scrollback, err := t.scrollback.value("terminal.scrollback")
+	if err != nil {
+		return err
+	}
+	s.g.Terminal = settings.Terminal{
+		Shell: strings.TrimSpace(t.shell.Text()), Scrollback: scrollback, StartIn: startFolders[t.start.Selected],
+	}
+	return nil
+}
+
+func (t *terminalSection) draw(_ *settingsDialog, c ui.Canvas) {
+	w, _ := c.Size()
+	y := label(c, 0, i18n.T("settings.terminal.shell"))
+	t.shell.Draw(c.Sub(ui.Rect{Y: y, W: w, H: 1}))
+	y = numberRow(c, y+2, i18n.T("settings.terminal.scrollback"), t.scrollback)
+	y = label(c, y+1, i18n.T("settings.terminal.start"))
+	t.start.Draw(c.Sub(ui.Rect{Y: y, W: w, H: len(t.start.Options)}))
+	note(c.Sub(ui.Rect{Y: y + len(t.start.Options) + 1, W: w, H: 3}), 0, i18n.T("settings.terminal.note"))
 }

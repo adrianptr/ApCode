@@ -170,6 +170,17 @@ func (c *check) global(g *Global) {
 	c.number("git.history", &g.Git.History, 1, 1000, 50)
 	c.choice("git.diverged", &g.Git.Diverged, []string{PullAsk, PullMerge, PullRebase}, PullAsk)
 
+	c.number("terminal.scrollback", &g.Terminal.Scrollback, 0, 100000, 5000)
+	c.choice("terminal.start_in", &g.Terminal.StartIn, []string{StartProject, StartHome}, StartProject)
+	tooLong := !c.length("terminal.shell", g.Terminal.Shell, MaxCommand)
+	broken := strings.ContainsAny(g.Terminal.Shell, "\x00\r\n")
+	if broken {
+		c.add(i18n.T("settings.error.shell", "terminal.shell"))
+	}
+	if (tooLong || broken) && c.fix {
+		g.Terminal.Shell = ""
+	}
+
 	names := make(map[string]bool)
 	var kept []Profile
 	for i, p := range g.Agents.Profiles {

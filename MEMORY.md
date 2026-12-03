@@ -699,6 +699,37 @@ Decisions of the human, taken before the block starts.
   the one of the user), the lines of scrollback (5000 by default) and the
   folder to start in (the project or the home). It is global, in `config.json`.
 
+### 2026-12-03: integrated terminal, as built (phase 7, block 2)
+
+- `internal/vt` is the emulator: a parser of escape sequences (CSI, OSC, the
+  strings that are skipped, the line drawing set), a grid of `screen.Cell`s with
+  a history, the alternate screen, scroll regions, wide and combining
+  characters, and the answers to the questions of programs (cursor position,
+  what the terminal is). It also turns keys and pastes into bytes, with the
+  arrows in their application form when the program asks. Resizing does not
+  rewrap the lines. The mouse, the sequences for the shape of the cursor and
+  the hyperlinks are not read.
+- `internal/pty` starts a program in a pseudo terminal: `/dev/ptmx` on Linux
+  and macOS (with `golang.org/x/sys/unix`), ConPTY on Windows (with
+  `golang.org/x/sys/windows`), and an error elsewhere. The program leads its own
+  session, closing hangs up on its group, and its environment says
+  `TERM=xterm-256color` and `COLORTERM=truecolor`.
+- A terminal is a panel of the bottom row, in the order it was opened with the
+  agents. `f5` opens one, and View has New Terminal and Close Terminal. Its
+  title is `Terminal`, then the title that the program set. Only `f6`, `f10`
+  and `f4` stay with ApCode: so `alt+shift+up` and the others that resize the
+  panes go to the program, and the panes are resized after leaving with `f6`.
+  `shift+pgup`, `shift+pgdn` and the wheel scroll the history, and typing
+  returns to the end. When the program ends the panel says so, and enter closes
+  it. Closing a terminal that runs asks first; the project and the program
+  stop the terminals.
+- The option `scrollback` is read when a terminal opens, so a change applies to
+  the terminals that open afterwards, as the settings say.
+- Not run on a real Windows: ConPTY and the code for it are only compiled for
+  `windows` and `windows/arm64`, and the pseudo terminal of macOS only for
+  `darwin`, `darwin/arm64` and `freebsd`. The Linux tests use a real shell.
+  The program was also run end to end in a pseudo terminal on Linux.
+
 ## Conventions
 
 - Repository content is in English. Conversations follow the human's

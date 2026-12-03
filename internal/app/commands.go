@@ -45,6 +45,7 @@ const (
 	cmdNextSection  keymap.Command = "next section"
 	cmdSettings     keymap.Command = "settings"
 	cmdNewAgent     keymap.Command = "new agent"
+	cmdNewTerminal  keymap.Command = "new terminal"
 
 	cmdCommit  keymap.Command = "commit"
 	cmdPush    keymap.Command = "push"
@@ -111,6 +112,7 @@ func (a *App) bind() {
 	u.Bind(cmdNextSection, "next section", false, inProject(a.nextSection), "f6")
 	u.Bind(cmdSettings, "settings", false, func() { a.settingsDialog(0) }, "f9")
 	u.Bind(cmdNewAgent, "new agent", false, a.newAgent, "f4")
+	u.Bind(cmdNewTerminal, "new terminal", false, a.newTerminal, "f5")
 
 	// These are listed here, and read by the editor while it has the focus.
 	u.Keys.Add(editor.Undo, "undo", false, "ctrl+z")
@@ -175,11 +177,11 @@ func (a *App) nextSection(p *project) {
 	}
 	add(p.gitPane, p.git.files)
 	if !p.agentsPane.Hidden {
-		if len(p.agents) == 0 {
+		if len(p.panels) == 0 {
 			sections = append(sections, p.agentPanel)
 		}
-		for _, g := range p.agents {
-			sections = append(sections, g.input)
+		for _, g := range p.panels {
+			sections = append(sections, g.focusTarget())
 		}
 	}
 	if len(sections) > 0 {
@@ -282,6 +284,9 @@ func (a *App) newMenu() *ui.MenuBar {
 				item(i18n.T("menu.view.agents"), cmdAgents),
 				{Label: i18n.T("menu.view.project_bar"), Command: cmdProjectBar},
 				{Separator: true},
+				item(i18n.T("menu.view.new_terminal"), cmdNewTerminal),
+				{Label: i18n.T("menu.view.close_terminal"), Run: a.closeActiveTerminal, Disabled: func() bool { p := a.current(); return p == nil || p.activeTerminal() == nil }},
+				{Separator: true},
 				item(i18n.T("menu.view.wider_panel"), cmdWider),
 				item(i18n.T("menu.view.narrower_panel"), cmdNarrower),
 				item(i18n.T("menu.view.taller_agents"), cmdTaller),
@@ -300,7 +305,8 @@ func (a *App) newMenu() *ui.MenuBar {
 				{Label: i18n.T("settings.section.appearance"), Run: func() { a.settingsDialog(2) }},
 				{Label: i18n.T("settings.section.keys"), Run: func() { a.settingsDialog(3) }},
 				{Label: i18n.T("settings.section.git"), Run: func() { a.settingsDialog(4) }},
-				{Label: i18n.T("settings.section.agents"), Run: func() { a.settingsDialog(5) }},
+				{Label: i18n.T("settings.section.terminal"), Run: func() { a.settingsDialog(5) }},
+				{Label: i18n.T("settings.section.agents"), Run: func() { a.settingsDialog(6) }},
 			}},
 			{Title: i18n.T("menu.help"), Items: []ui.MenuItem{
 				{Label: i18n.T("menu.help.shortcuts"), Command: cmdHelp},

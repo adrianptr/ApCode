@@ -80,7 +80,7 @@ func (h *harness) profiles(names ...string) {
 func TestAgentConversation(t *testing.T) {
 	started := fakeBackend(t)
 	h := start(t)
-	h.expect("No agents. Press f4 to start one.")
+	h.expect("Nothing here. Press f4 for a new agent or f5 for a new terminal.")
 	h.profiles("web")
 
 	h.press("f4")
@@ -260,7 +260,7 @@ func TestAgentCloseAndRestart(t *testing.T) {
 	if len(p.agents) != 0 || !ag.stopped {
 		t.Fatalf("agents %d, stopped %t", len(p.agents), ag.stopped)
 	}
-	h.expect("No agents.")
+	h.expect("Nothing here.")
 	if h.a.ui.Focused() != any(p.agentPanel) {
 		t.Errorf("focus = %T", h.a.ui.Focused())
 	}

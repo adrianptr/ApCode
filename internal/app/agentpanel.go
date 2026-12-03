@@ -204,9 +204,14 @@ func (g *agentPanel) statusWord() string {
 	return i18n.T("agents.status.ready")
 }
 
-// title is the title of the frame of the panel.
-func (g *agentPanel) title() string {
+// panelTitle is the title of the frame of the panel.
+func (g *agentPanel) panelTitle() string {
 	return fmt.Sprintf("%s (%s)", g.profile.Name, g.statusWord())
+}
+
+// focusTarget is the box where the message is written.
+func (g *agentPanel) focusTarget() ui.Handler {
+	return g.input
 }
 
 // Draw shows the conversation above the box of the message.

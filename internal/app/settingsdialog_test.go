@@ -210,7 +210,7 @@ func TestSettingsKeysInTheFile(t *testing.T) {
 
 func TestSettingsAgents(t *testing.T) {
 	h := start(t)
-	h.press("f9", "down", "down", "down", "down", "down")
+	h.press("f9", "down", "down", "down", "down", "down", "down")
 	h.expect("Agents", "No profiles yet.", "< Add  >", "< Edit >", "<Delete>", "<Make Default>")
 
 	// A profile with an address that is not valid is refused, and stays open.

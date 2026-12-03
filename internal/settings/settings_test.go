@@ -198,3 +198,32 @@ func TestProject(t *testing.T) {
 		t.Errorf("%+v, %v", p, problems)
 	}
 }
+
+func TestTerminalSettings(t *testing.T) {
+	g := Defaults()
+	if g.Terminal.Scrollback != 5000 || g.Terminal.StartIn != StartProject || g.Terminal.Shell != "" {
+		t.Errorf("defaults %+v", g.Terminal)
+	}
+	g, problems := Parse([]byte(`{"terminal": {"shell": "pwsh.exe", "scrollback": 200, "start_in": "home"}}`))
+	if len(problems) > 0 || g.Terminal != (Terminal{Shell: "pwsh.exe", Scrollback: 200, StartIn: StartHome}) {
+		t.Errorf("terminal %+v, %v", g.Terminal, problems)
+	}
+	g, problems = Parse([]byte(`{"terminal": {"shell": "a\nb", "scrollback": 999999, "start_in": "moon"}}`))
+	if len(problems) != 3 || g.Terminal != Defaults().Terminal {
+		t.Errorf("terminal %+v, %v", g.Terminal, problems)
+	}
+	text := ""
+	for _, p := range problems {
+		text += p.Error() + "\n"
+	}
+	for _, name := range []string{"terminal.shell", "terminal.scrollback", "terminal.start_in"} {
+		if !strings.Contains(text, name) {
+			t.Errorf("%s is not named in:\n%s", name, text)
+		}
+	}
+	long := Defaults()
+	long.Terminal.Shell = strings.Repeat("x", MaxCommand+1)
+	if problems := long.Validate(); len(problems) != 1 {
+		t.Errorf("problems %v", problems)
+	}
+}

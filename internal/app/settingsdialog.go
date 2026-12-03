@@ -87,7 +87,7 @@ func (a *App) settingsDialog(section int) {
 	s.message.Secondary = true
 	s.sections = []formSection{
 		newGeneralSection(s), newEditorSection(s), newAppearanceSection(s),
-		newKeysSection(s), newGitSection(s), newAgentsSection(s),
+		newKeysSection(s), newGitSection(s), newTerminalSection(s), newAgentsSection(s),
 	}
 	s.list = &ui.List{Selected: max(min(section, len(s.sections)-1), 0)}
 	for _, sec := range s.sections {

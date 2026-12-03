@@ -125,7 +125,7 @@ is released when every phase is complete.
       Messages API and the OpenAI compatible Chat Completions.
 - [ ] External process backend for command-line agents, with the Agent Client
       Protocol.
-- [ ] Integrated terminal panel, with a pseudo terminal on every system.
+- [x] Integrated terminal panel, with a pseudo terminal on every system.
 - [ ] Tool set: read file, list directory, search, propose edit, write file,
       run command, open file in the editor, ask a poll.
 - [ ] Permission checks and approval prompts for writes and commands.

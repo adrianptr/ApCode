@@ -34,10 +34,13 @@ type project struct {
 
 	config settings.Project // The settings of the project, which change the editor.
 
-	git        *gitPanel
-	agentPanel *placeholder // Stands for the agents when there is none.
-	agents     []*agentPanel
-	lastAgent  *agentPanel // The agent that had the focus last.
+	git          *gitPanel
+	agentPanel   *placeholder // Stands for the agents when there is none.
+	agents       []*agentPanel
+	panels       []bottomPanel // Every panel of the bottom row, in the order they were opened.
+	terminals    []*terminalPanel
+	lastTerminal *terminalPanel // The terminal that had the focus last.
+	lastAgent    *agentPanel    // The agent that had the focus last.
 
 	explorer, editor, gitPane, agentsPane *ui.Pane
 	columns, rows                         *ui.Split
