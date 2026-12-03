@@ -145,7 +145,7 @@ is released when every phase is complete.
 
 ## Phase 9: hardening and release
 
-- [ ] Test coverage on core packages.
-- [ ] Performance profiling on large projects.
+- [x] Test coverage on core packages.
+- [x] Performance profiling on large projects.
 - [ ] Help screen and user documentation.
 - [ ] Release `1.0.0` on GitHub Releases.

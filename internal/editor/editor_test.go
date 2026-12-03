@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/aptecstudio/apcode/internal/input"
 	"github.com/aptecstudio/apcode/internal/keymap"
@@ -660,6 +661,213 @@ func TestVeryLongLineCountsCharacters(t *testing.T) {
 	for line, want := range []bool{false, true, false, true} {
 		if got := s.e.isLong(line); got != want {
 			t.Errorf("line %d: isLong = %t, want %t", line, got, want)
+		}
+	}
+}
+
+// largeText makes a text of lines lines, like the code of a big file.
+func largeText(lines int) string {
+	var b strings.Builder
+	for i := range lines {
+		b.WriteString("func f")
+		b.WriteString(strings.Repeat("x", i%7))
+		b.WriteString("() int { return 1 } // comment\n")
+	}
+	return b.String()
+}
+
+func BenchmarkSearchLargeFile(b *testing.B) {
+	e := New(largeText(500000), nil)
+	b.Run("find", func(b *testing.B) {
+		for b.Loop() {
+			e.GoTo(1, 1)
+			if ok, _ := e.Find(Search{Pattern: "return 1 } // comment", MatchCase: true}, false); !ok {
+				b.Fatal("not found")
+			}
+		}
+	})
+	b.Run("count", func(b *testing.B) {
+		for b.Loop() {
+			if n, _ := e.Count(Search{Pattern: "fxx"}); n == 0 {
+				b.Fatal("no matches")
+			}
+		}
+	})
+	b.Run("count regexp", func(b *testing.B) {
+		for b.Loop() {
+			if n, _ := e.Count(Search{Pattern: `f(x+)\(`, Regexp: true}); n == 0 {
+				b.Fatal("no matches")
+			}
+		}
+	})
+	b.Run("replace all", func(b *testing.B) {
+		for b.Loop() {
+			e := New(largeText(100000), nil)
+			e.ReplaceAll(Search{Pattern: "comment"}, "note")
+			e.Undo()
+		}
+	})
+}
+
+func BenchmarkReplaceAll(b *testing.B) {
+	for b.Loop() {
+		e := New(largeText(20000), nil)
+		e.ReplaceAll(Search{Pattern: "comment"}, "note")
+	}
+}
+
+func TestBulkReplaceMatchesTheSlowWay(t *testing.T) {
+	text := largeText(2000)
+	for _, s := range []Search{
+		{Pattern: "comment"}, {Pattern: "f(x*)\\(", Regexp: true}, {Pattern: "xx", MatchCase: true, WholeWord: false},
+	} {
+		with := "[$1]"
+		if !s.Regexp {
+			with = "<>"
+		}
+		fast := New(text, nil)
+		fast.moveTo(len(text)/2, false)
+		n, err := fast.ReplaceAll(s, with)
+		if err != nil || n <= bulkReplace {
+			t.Fatalf("%+v: replaced %d, %v: the case needs more matches than the limit", s, n, err)
+		}
+		// The same replacement, one match at a time.
+		slow := New(text, nil)
+		m, _ := s.compile()
+		found := m.find(text)
+		slow.begin()
+		for _, x := range slices.Backward(found) {
+			slow.replace(x[0], x[1], m.replacement(text, x, with))
+		}
+		slow.end()
+		if fast.Text() != slow.Text() {
+			t.Fatalf("%+v: the texts differ", s)
+		}
+		// One undo brings everything back, and redo does it again.
+		fast.Undo()
+		if fast.Text() != text {
+			t.Fatalf("%+v: undo did not restore the text", s)
+		}
+		fast.Redo()
+		if fast.Text() != slow.Text() {
+			t.Fatalf("%+v: redo differs", s)
+		}
+	}
+	// Few matches keep the careful way, and none is none.
+	e := New("a b a", nil)
+	if n, _ := e.ReplaceAll(Search{Pattern: "a"}, "x"); n != 2 || e.Text() != "x b x" {
+		t.Errorf("%d %q", n, e.Text())
+	}
+	if n, _ := e.ReplaceAll(Search{Pattern: "zzz"}, "x"); n != 0 {
+		t.Errorf("replaced %d", n)
+	}
+}
+
+func TestNextMatchAndCounting(t *testing.T) {
+	e := New("one two\nthree two\nfour Two", nil)
+	cases := []struct {
+		s     Search
+		from  int
+		start int
+	}{
+		{Search{Pattern: "two", MatchCase: true}, 0, 4},
+		{Search{Pattern: "two", MatchCase: true}, 5, 14},
+		{Search{Pattern: "two"}, 15, 23},
+		{Search{Pattern: "two", WholeWord: true, MatchCase: true}, 0, 4},
+		{Search{Pattern: "t(w|h)", Regexp: true, MatchCase: true}, 5, 8},
+		{Search{Pattern: "^t", Regexp: true, MatchCase: true}, 1, 8},
+		{Search{Pattern: `\btwo$`, Regexp: true}, 0, 4},
+	}
+	for _, c := range cases {
+		m, _ := c.s.compile()
+		got := m.next(e.Text(), c.from)
+		if got == nil || got[0] != c.start {
+			t.Errorf("%+v from %d: got %v, want start %d", c.s, c.from, got, c.start)
+		}
+	}
+	m, _ := Search{Pattern: "none"}.compile()
+	if m.next(e.Text(), 0) != nil || m.next(e.Text(), 999) != nil {
+		t.Error("a match from nowhere")
+	}
+	// Find goes forward from the selection, and around the end.
+	s := Search{Pattern: "two"}
+	e.Find(s, false)
+	e.Find(s, false)
+	e.Find(s, false)
+	if got := e.Selected(); got != "Two" {
+		t.Errorf("third find: %q", got)
+	}
+	e.Find(s, false)
+	if start, _, _ := e.Selection(); start != 4 {
+		t.Errorf("around the end: %d", start)
+	}
+	e.Find(s, true)
+	if start, _, _ := e.Selection(); start != 23 {
+		t.Errorf("backwards around: %d", start)
+	}
+
+	// Counting stops at the limit.
+	big := New(strings.Repeat("ab\n", 5000), nil)
+	for _, search := range []Search{{Pattern: "ab"}, {Pattern: "a(b)", Regexp: true}, {Pattern: "AB", MatchCase: true}} {
+		n, more, err := big.CountUpTo(search, 100)
+		want := 100
+		if search.MatchCase {
+			want = 0
+		}
+		if err != nil || n != want || more != (want == 100) {
+			t.Errorf("%+v: %d %t %v", search, n, more, err)
+		}
+	}
+	if n, more, _ := big.CountUpTo(Search{Pattern: "ab"}, 10000); n != 5000 || more {
+		t.Errorf("all: %d %t", n, more)
+	}
+	if _, _, err := big.CountUpTo(Search{Pattern: "(", Regexp: true}, 10); err == nil {
+		t.Error("a bad expression")
+	}
+	if n, _, _ := big.CountUpTo(Search{}, 10); n != 0 {
+		t.Errorf("empty pattern: %d", n)
+	}
+}
+
+func TestTextIsKeptUntilItChanges(t *testing.T) {
+	e := New("abc", nil)
+	first := e.Text()
+	e.Insert("x")
+	if e.Text() == first || e.Text() != "xabc" {
+		t.Errorf("text %q", e.Text())
+	}
+	e.Undo()
+	if e.Text() != "abc" {
+		t.Errorf("after undo %q", e.Text())
+	}
+	e.Reset("new")
+	if e.Text() != "new" {
+		t.Errorf("after reset %q", e.Text())
+	}
+}
+
+func TestCandidateSkipsKeepTheMatches(t *testing.T) {
+	// The skipping of the fast searches must not lose a match that the slow
+	// comparison would find, whatever the case or the first character.
+	texts := []string{"Kelvin Kelvin kelvin", "ÁRBOL árbol", "x1 X1 1x", "end"}
+	for _, text := range texts {
+		for _, pattern := range []string{"k", "K", "elvin", "árb", "ÁRB", "1", "x1", "z"} {
+			for _, matchCase := range []bool{true, false} {
+				m, _ := Search{Pattern: pattern, MatchCase: matchCase}.compile()
+				var slow [][]int
+				for i := 0; i < len(text); {
+					if end, ok := matchAt(text, i, pattern, matchCase); ok {
+						slow = append(slow, []int{i, end})
+						i = end
+						continue
+					}
+					_, n := utf8.DecodeRuneInString(text[i:])
+					i += n
+				}
+				if got := m.find(text); !slices.EqualFunc(got, slow, slices.Equal[[]int]) {
+					t.Errorf("%q in %q (case %t): got %v, want %v", pattern, text, matchCase, got, slow)
+				}
+			}
 		}
 	}
 }

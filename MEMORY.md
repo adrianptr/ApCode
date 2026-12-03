@@ -1006,6 +1006,23 @@ Decisions of the human, taken before the block starts.
 - Performance: measured with generated projects of 50000 files and files of
   500000 lines, with the profiler, and what takes more than 100 ms for one
   action is fixed.
+- As measured (2026-12-03, `go test -run '^$' -bench Large ./internal/app` and
+  `-bench SearchLarge ./internal/editor`; a 4 core virtual machine): open a
+  project of 50000 files 3 ms, expand all its folders 40 ms, refresh the tree
+  9 ms, git status 60 ms; open a file of 500000 lines (22 MB) 76 ms, edit and
+  scroll in it about 1 ms; next match of a search in it 1 ms; replace all
+  (100000 lines) 70 ms. What was fixed: the stamp of a file was a SHA-256 and
+  took 150 ms on a 22 MB file, so it is now two fast checksums and the length
+  (`textfile.Stamp`; the drafts that an older version wrote are seen as
+  changed files, which is harmless); a search found every match in the file for
+  each press of the key (now it looks only after the cursor, with the fast
+  searches of the library); the count of matches stops at 10000 ("Matches: more
+  than 10000"); the text of the buffer is kept until it changes
+  (`Buffer.Version`); and replace all, which was quadratic in the number of
+  matches (11 s for 20000), replaces the region that holds them in one change
+  above 256 matches. The count with a regular expression over a very large file
+  still takes about a second, but it is capped, so it is only a slow count
+  when there are few matches.
 - Release: version, notes, README and local builds with `devtool` are prepared,
   but no tag is created or pushed until the user has tried everything and says
   so (see AGENTS.md).

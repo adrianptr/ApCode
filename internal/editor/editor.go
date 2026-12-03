@@ -35,9 +35,18 @@ type memoryClipboard struct{ text string }
 func (c *memoryClipboard) Get() string  { return c.text }
 func (c *memoryClipboard) Set(s string) { c.text = s }
 
+// textCache is the text of the buffer, kept until the buffer changes.
+type textCache struct {
+	value   string
+	buf     *buffer.Buffer
+	version uint64
+	valid   bool
+}
+
 // Editor edits one text. Offsets are bytes of the UTF-8 content, whose lines
 // end with "\n".
 type Editor struct {
+	text textCache
 	// ReadOnly keeps the text from being changed by the user.
 	ReadOnly bool
 	// Plain makes a text box of the editor: no line numbers, no current line,
@@ -108,7 +117,13 @@ func (e *Editor) Language() *syntax.Language {
 
 // Text returns the whole content.
 func (e *Editor) Text() string {
-	return e.buf.String()
+	// The text of a large file is copied once for each change, not for each use.
+	if e.text.valid && e.text.buf == e.buf && e.text.version == e.buf.Version() {
+		return e.text.value
+	}
+	value := e.buf.String()
+	e.text.value, e.text.buf, e.text.version, e.text.valid = value, e.buf, e.buf.Version(), true
+	return value
 }
 
 // Lines returns the number of lines.

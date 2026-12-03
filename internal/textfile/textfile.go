@@ -4,9 +4,9 @@ package textfile
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/binary"
 	"errors"
+	"hash/crc32"
 	"io"
 	"io/fs"
 	"os"
@@ -54,9 +54,24 @@ func (f Format) EOL() string {
 	return "lf"
 }
 
-// Stamp identifies a content of a file on the disk.
+// Stamp identifies a content of a file on the disk. It is made of two checksums
+// that processors compute very fast, and the length: it tells whether a file
+// changed, which is what it is for, and a large file is not slowed down by it.
 type Stamp struct {
-	Sum [sha256.Size]byte
+	Sum [stampSize]byte
+}
+
+const stampSize = 32
+
+var castagnoli = crc32.MakeTable(crc32.Castagnoli)
+
+// stampOf makes the stamp of a content.
+func stampOf(data []byte) Stamp {
+	var s Stamp
+	binary.BigEndian.PutUint32(s.Sum[0:], crc32.Checksum(data, castagnoli))
+	binary.BigEndian.PutUint32(s.Sum[4:], crc32.ChecksumIEEE(data))
+	binary.BigEndian.PutUint64(s.Sum[8:], uint64(len(data)))
+	return s
 }
 
 // The reasons why a file cannot be edited.
@@ -103,7 +118,7 @@ func Read(path string) (string, Format, Stamp, error) {
 		return "", Format{}, Stamp{}, err
 	}
 	text, format, err := Decode(data)
-	return text, format, Stamp{sha256.Sum256(data)}, err
+	return text, format, stampOf(data), err
 }
 
 // Current returns the stamp of the file as it is now.
@@ -112,7 +127,7 @@ func Current(path string) (Stamp, error) {
 	if err != nil {
 		return Stamp{}, err
 	}
-	return Stamp{sha256.Sum256(data)}, nil
+	return stampOf(data), nil
 }
 
 // Decode recognizes the encoding and the line endings of data.
@@ -259,5 +274,5 @@ func Write(path, text string, f Format) (stamp Stamp, err error) {
 	if err := os.Rename(tmp.Name(), path); err != nil {
 		return stamp, err
 	}
-	return Stamp{sha256.Sum256(data)}, nil
+	return stampOf(data), nil
 }

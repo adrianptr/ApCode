@@ -133,11 +133,19 @@ func (f *finder) target() (*document, editor.Search, bool) {
 	return d, s, d != nil && d.edit != nil && s.Pattern != ""
 }
 
+// maxCounted is how many matches are counted: a count of a large file that goes
+// on stops there.
+const maxCounted = 10000
+
 // matches reports how many matches there are.
 func (f *finder) matches(d *document, s editor.Search) {
-	n, err := d.edit.Count(s)
+	n, more, err := d.edit.CountUpTo(s, maxCounted)
 	if err != nil {
 		f.message.Text = err.Error()
+		return
+	}
+	if more {
+		f.message.Text = i18n.T("find.many", maxCounted)
 		return
 	}
 	f.message.Text = i18n.T("find.matches", n)

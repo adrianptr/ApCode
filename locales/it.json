@@ -144,6 +144,7 @@
     "find.all": "Tutti",
     "find.field_find": "Cerca",
     "find.field_replace": "Sostituisci",
+    "find.many": "Corrispondenze: più di %d",
     "find.match_case": "Maiuscole e minuscole",
     "find.matches": "Corrispondenze: %d",
     "find.next": "Avanti",

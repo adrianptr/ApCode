@@ -144,6 +144,7 @@
     "find.all": "All",
     "find.field_find": "Find",
     "find.field_replace": "Replace",
+    "find.many": "Matches: more than %d",
     "find.match_case": "Match Case",
     "find.matches": "Matches: %d",
     "find.next": "Next",

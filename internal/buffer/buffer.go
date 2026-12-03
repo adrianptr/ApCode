@@ -57,6 +57,7 @@ type Buffer struct {
 	lines   []int
 	length  int
 	breaks  int
+	version uint64 // Changes with every insertion and deletion.
 }
 
 // New returns a buffer that holds text.
@@ -80,6 +81,12 @@ func (b *Buffer) index() {
 		b.length += p.end - p.start
 		b.breaks += p.breaks
 	}
+}
+
+// Version returns a number that is different after every change of the text,
+// for what is kept from it.
+func (b *Buffer) Version() uint64 {
+	return b.version
 }
 
 // Len returns the number of bytes.
@@ -129,6 +136,7 @@ func (b *Buffer) Insert(offset int, text string) {
 	if text == "" {
 		return
 	}
+	b.version++
 	i := b.split(b.clamp(offset))
 	start := len(b.added.data)
 	b.added.add(text)
@@ -149,6 +157,7 @@ func (b *Buffer) Delete(offset, n int) {
 	if end == offset {
 		return
 	}
+	b.version++
 	i := b.split(offset)
 	j := b.split(end)
 	b.pieces = slices.Delete(b.pieces, i, j)
