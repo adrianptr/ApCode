@@ -27,6 +27,8 @@ type fakeHost struct {
 	opened    []string
 	polls     []Poll
 	openError error
+	handoffs  []string
+	onReview  func() // Runs while a change is being reviewed.
 }
 
 func (h *fakeHost) Approve(_ context.Context, r Request) (Decision, error) {
@@ -39,6 +41,9 @@ func (h *fakeHost) Review(_ context.Context, c Change) (bool, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.changes = append(h.changes, c)
+	if h.onReview != nil {
+		h.onReview()
+	}
 	return h.review, nil
 }
 func (h *fakeHost) Show(a Activity) {
@@ -60,6 +65,11 @@ func (h *fakeHost) Ask(_ context.Context, p Poll) (Answer, error) {
 	return h.answer, nil
 }
 
+func (h *fakeHost) Handoff(_ context.Context, to, task string) (string, error) {
+	h.handoffs = append(h.handoffs, to+": "+task)
+	return "handed over to " + to, nil
+}
+
 func newSet(t *testing.T, perm settings.Permissions) (*Set, *fakeHost, string) {
 	t.Helper()
 	root := t.TempDir()
@@ -69,6 +79,21 @@ func newSet(t *testing.T, perm settings.Permissions) (*Set, *fakeHost, string) {
 		t.Fatal(err)
 	}
 	return s, h, s.root
+}
+
+// newSetAt makes another set of tools for the same project, as another agent has.
+func newSetAt(t *testing.T, root string, perm ...settings.Permissions) (*Set, *fakeHost, string) {
+	t.Helper()
+	p := permissive()
+	if len(perm) > 0 {
+		p = perm[0]
+	}
+	h := &fakeHost{}
+	s, err := New(Config{Root: root, Permissions: p, Host: h})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, h, root
 }
 
 func write(t *testing.T, path, text string) {
@@ -456,5 +481,111 @@ func TestUnknownAndReadPermission(t *testing.T) {
 	s, _, _ = newSet(t, perm)
 	if _, err := use(t, s, "read_file", map[string]any{"path": "a.txt"}); err != ErrNotAllowed {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestConflicts(t *testing.T) {
+	s, h, root := newSet(t, permissive())
+	path := filepath.Join(root, "a.txt")
+	write(t, path, "one\ntwo\n")
+
+	// The agent reads the file, and someone else changes it.
+	if _, err := use(t, s, "read_file", map[string]any{"path": "a.txt"}); err != nil {
+		t.Fatal(err)
+	}
+	write(t, path, "one\ntwo\nthree\n")
+	if _, err := use(t, s, "write_file", map[string]any{"path": "a.txt", "content": "from the old view\n"}); err != ErrChanged {
+		t.Errorf("write: %v", err)
+	}
+	if _, err := use(t, s, "delete_file", map[string]any{"path": "a.txt"}); err != ErrChanged {
+		t.Errorf("delete: %v", err)
+	}
+	if data, _ := os.ReadFile(path); string(data) != "one\ntwo\nthree\n" {
+		t.Errorf("file %q", data)
+	}
+	// An edit works on the text that it reads at that moment.
+	if _, err := use(t, s, "edit_file", map[string]any{"path": "a.txt", "old_text": "three", "new_text": "3"}); err != nil {
+		t.Errorf("edit: %v", err)
+	}
+	// After reading again, a whole write is fine; and the agent sees its own write.
+	use(t, s, "read_file", map[string]any{"path": "a.txt"})
+	if _, err := use(t, s, "write_file", map[string]any{"path": "a.txt", "content": "new\n"}); err != nil {
+		t.Errorf("write after reading: %v", err)
+	}
+	if _, err := use(t, s, "write_file", map[string]any{"path": "a.txt", "content": "newer\n"}); err != nil {
+		t.Errorf("a second write: %v", err)
+	}
+
+	// Another agent that wrote in between is a change too.
+	other, _, _ := newSetAt(t, root)
+	use(t, other, "read_file", map[string]any{"path": "a.txt"})
+	use(t, s, "edit_file", map[string]any{"path": "a.txt", "old_text": "newer", "new_text": "mine"})
+	if _, err := use(t, other, "write_file", map[string]any{"path": "a.txt", "content": "theirs\n"}); err != ErrChanged {
+		t.Errorf("the other agent: %v", err)
+	}
+
+	// A change during the review is caught after it.
+	perm := permissive()
+	perm.Write = settings.Ask
+	asking, ah, _ := newSetAt(t, root, perm)
+	use(t, asking, "read_file", map[string]any{"path": "a.txt"})
+	ah.review = true
+	ah.onReview = func() { write(t, path, "changed while reviewing\n") }
+	if _, err := use(t, asking, "write_file", map[string]any{"path": "a.txt", "content": "x\n"}); err != ErrChanged {
+		t.Errorf("during the review: %v", err)
+	}
+	if data, _ := os.ReadFile(path); string(data) != "changed while reviewing\n" {
+		t.Errorf("file %q", data)
+	}
+	_ = h
+}
+
+func TestNotesAndHandoff(t *testing.T) {
+	s, h, root := newSet(t, permissive())
+	if s.Notes() != "" {
+		t.Error("notes from nowhere")
+	}
+	if out, _ := use(t, s, "read_notes", nil); !strings.Contains(out, "no notes") {
+		t.Errorf("read: %q", out)
+	}
+	if _, err := use(t, s, "write_notes", map[string]any{"content": "# Notes\n\nUse tabs.\n"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Notes(); got != "# Notes\n\nUse tabs." {
+		t.Errorf("notes %q", got)
+	}
+	if out, _ := use(t, s, "read_notes", nil); !strings.Contains(out, "Use tabs.") {
+		t.Errorf("read: %q", out)
+	}
+	if data, _ := os.ReadFile(filepath.Join(root, NotesPath)); !strings.Contains(string(data), "Use tabs.") {
+		t.Errorf("file %q", data)
+	}
+	// A change made by the user is not overwritten from an old view.
+	use(t, s, "read_notes", nil)
+	if _, err := use(t, s, "write_notes", map[string]any{"content": strings.Repeat("x", maxNotes+1)}); err == nil {
+		t.Error("long notes were accepted")
+	}
+	// Other files of the folder stay read only.
+	if _, err := use(t, s, "write_file", map[string]any{"path": ".apcode/other.md", "content": "x"}); err == nil {
+		t.Error(".apcode was written by write_file")
+	}
+	// A folder that is a link is not used.
+	linked := t.TempDir()
+	set2, _, root2 := newSet(t, permissive())
+	os.Symlink(linked, filepath.Join(root2, ".apcode"))
+	if _, err := use(t, set2, "write_notes", map[string]any{"content": "x"}); err == nil {
+		t.Error("notes were written through a link")
+	}
+	os.WriteFile(filepath.Join(linked, "context.md"), []byte("leak"), 0o644)
+	if set2.Notes() != "" {
+		t.Error("notes were read through a link")
+	}
+
+	out, err := use(t, s, "handoff", map[string]any{"agent": "reviewer", "task": "check the tabs"})
+	if err != nil || out != "handed over to reviewer" || len(h.handoffs) != 1 || h.handoffs[0] != "reviewer: check the tabs" {
+		t.Errorf("handoff: %q, %v, %v", out, err, h.handoffs)
+	}
+	if _, err := use(t, s, "handoff", map[string]any{"agent": "", "task": "x"}); err == nil {
+		t.Error("a handoff without an agent")
 	}
 }

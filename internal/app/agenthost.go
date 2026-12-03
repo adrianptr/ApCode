@@ -2,10 +2,14 @@ package app
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
+	"github.com/aptecstudio/apcode/internal/activity"
 	"github.com/aptecstudio/apcode/internal/agent"
 	"github.com/aptecstudio/apcode/internal/i18n"
 	"github.com/aptecstudio/apcode/internal/input"
@@ -95,7 +99,12 @@ func (h *agentHost) Approve(ctx context.Context, r tools.Request) (tools.Decisio
 		case tools.AgentPermission:
 			title, text = i18n.T("agents.approve_agent_title"), i18n.T("agents.approve_agent", name, detail)
 		}
-		reply := func(d tools.Decision) func() { return func() { answer <- d } }
+		reply := func(d tools.Decision) func() {
+			return func() {
+				h.g.p.record(name, activity.Permission, fmt.Sprintf("%s -> %s", detail, decisionWord(d)))
+				answer <- d
+			}
+		}
 		dialog = h.a.ui.Message(title, text,
 			&ui.Button{Label: i18n.T("agents.allow_once"), OnPress: reply(tools.Once)},
 			&ui.Button{Label: i18n.T("agents.allow_session"), OnPress: reply(tools.Session)},
@@ -144,6 +153,7 @@ func (h *agentHost) Review(ctx context.Context, c tools.Change) (bool, error) {
 		reply := func(ok bool) func() {
 			return func() {
 				dialog.Close()
+				h.g.p.record(h.g.profile.Name, activity.Review, fmt.Sprintf("%s -> %s", c.Path, acceptWord(ok)))
 				answer <- ok
 			}
 		}
@@ -187,6 +197,9 @@ func (h *agentHost) Show(act tools.Activity) {
 			state = agent.ToolFailed
 		}
 		g.conv.Activity(call, act.Title, act.Text, state)
+		if state != agent.ToolRunning {
+			g.p.record(g.profile.Name, activity.Tool, toolDetail(act.Title, act.Text, state))
+		}
 	})
 }
 
@@ -196,6 +209,7 @@ func (h *agentHost) Show(act tools.Activity) {
 func (h *agentHost) Changed(path string) {
 	h.a.post(func() {
 		p := h.g.p
+		p.record(h.g.profile.Name, activity.Write, h.relative(path))
 		p.tree.refresh()
 		for _, d := range p.docs {
 			if filepath.Clean(d.path) != filepath.Clean(path) && !sameFile(d.path, path) {
@@ -208,6 +222,31 @@ func (h *agentHost) Changed(path string) {
 		p.updateTabs()
 		h.a.refreshGit()
 	})
+}
+
+// relative gives a path of a file of the project as the project names it.
+func (h *agentHost) relative(path string) string {
+	if rel, err := filepath.Rel(h.g.p.root, path); err == nil && filepath.IsLocal(rel) {
+		return filepath.ToSlash(rel)
+	}
+	return path
+}
+
+func decisionWord(d tools.Decision) string {
+	switch d {
+	case tools.Once:
+		return "once"
+	case tools.Session:
+		return "session"
+	}
+	return "denied"
+}
+
+func acceptWord(ok bool) string {
+	if ok {
+		return "accepted"
+	}
+	return "rejected"
 }
 
 // sameFile reports whether two paths lead to the same file.
@@ -229,6 +268,77 @@ func (h *agentHost) Open(rel string) error {
 		h.a.ui.Focus(focused)
 	})
 	return nil
+}
+
+// Handoff gives a task to another agent of the project, after the user allows
+// it. The other agent gets it as a message, and answers in its own panel.
+func (h *agentHost) Handoff(ctx context.Context, to, task string) (string, error) {
+	type outcome struct {
+		text string
+		err  error
+	}
+	answer := make(chan outcome, 1)
+	var dialog *ui.Dialog
+	h.a.post(func() {
+		p, from := h.g.p, h.g
+		target := p.agentFor(to, from)
+		profile, hasProfile := h.a.config.Agents.Profile(to)
+		switch {
+		case to == from.profile.Name && target == nil:
+			answer <- outcome{err: errors.New(i18n.T("agents.handoff_self"))}
+			return
+		case target == nil && !hasProfile:
+			var names []string
+			for _, other := range p.agents {
+				if other != from {
+					names = append(names, other.profile.Name)
+				}
+			}
+			for _, pr := range h.a.config.Agents.Profiles {
+				if pr.Name != from.profile.Name && !slices.Contains(names, pr.Name) {
+					names = append(names, pr.Name)
+				}
+			}
+			answer <- outcome{err: fmt.Errorf("there is no agent named %q; the agents are: %s", to, strings.Join(names, ", "))}
+			return
+		case target != nil && target.status == agentWorking:
+			answer <- outcome{err: errors.New(i18n.T("agents.handoff_busy", to))}
+			return
+		}
+		deliver := func(allowed bool) func() {
+			return func() {
+				p.record(from.profile.Name, activity.Handoff, fmt.Sprintf("-> %s: %s (%s)", to, task, acceptWord(allowed)))
+				if !allowed {
+					answer <- outcome{err: tools.ErrDenied}
+					return
+				}
+				if target == nil {
+					h.a.startAgent(p, profile)
+					target = p.agents[len(p.agents)-1]
+					// The new panel took the focus: it goes back to where it was.
+					h.a.ui.Focus(from.input)
+				}
+				target.submit(i18n.T("agents.handoff_message", from.profile.Name, task), false)
+				answer <- outcome{text: fmt.Sprintf("the task was handed over to %s, which answers in its own panel", to)}
+			}
+		}
+		dialog = h.a.ui.Message(i18n.T("agents.handoff_title"),
+			i18n.T("agents.handoff_text", from.profile.Name, to, ellipsize(task, 600)),
+			&ui.Button{Label: i18n.T("agents.handoff_allow"), OnPress: deliver(true)},
+			&ui.Button{Label: i18n.T("agents.deny"), OnPress: deliver(false)})
+		dialog.Default = 1
+		dialog.OnCancel = deliver(false)
+		h.a.ui.Focus(dialog.Buttons[1])
+	})
+	out, err := wait(ctx, h.a, answer, func() {
+		if dialog != nil {
+			dialog.Close()
+		}
+	})
+	if err != nil {
+		return "", err
+	}
+	return out.text, out.err
 }
 
 // Ask puts a poll to the user.

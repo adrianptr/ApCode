@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/aptecstudio/apcode/internal/activity"
 	"github.com/aptecstudio/apcode/internal/agent"
 	"github.com/aptecstudio/apcode/internal/editor"
 	"github.com/aptecstudio/apcode/internal/history"
@@ -45,9 +46,11 @@ type agentPanel struct {
 	log       *history.Log // Where the conversation is kept.
 	saved     int          // How many messages are in the file.
 	lazy      bool         // Whether the agent starts with the first message.
-	// pendingSend says that the message in the box goes to the agent as soon as it
-	// starts.
-	pendingSend bool
+	// pendingText is a message that waits for the agent to start, and pendingBox
+	// says that it came from the box, which keeps it until then.
+	pendingText string
+	pendingBox  bool
+	logged      map[int]bool // The calls of the agent that are in the activity log.
 }
 
 func (a *App) newAgentPanel(p *project, profile settings.Profile) *agentPanel {
@@ -77,7 +80,7 @@ func (g *agentPanel) start() {
 			g.launch(key)
 			return
 		}
-		g.pendingSend = false
+		g.pendingText = ""
 	})
 }
 
@@ -96,17 +99,18 @@ func (g *agentPanel) launch(key string) {
 		ag, err = agent.New(g.profile, env)
 	}
 	if err != nil {
-		g.agent, g.status, g.pendingSend = nil, agentStopped, false
+		g.agent, g.status, g.pendingText = nil, agentStopped, ""
 		g.conv.Add(agent.Note, err.Error())
 		g.record(false)
 		return
 	}
 	g.agent, g.status = ag, agentReady
 	g.pump(ag)
+	g.p.record(g.profile.Name, activity.Agent, i18n.T("activity.started"))
 	// A message that waited for the agent to start goes now.
-	if g.pendingSend {
-		g.pendingSend = false
-		g.send()
+	if text := g.pendingText; text != "" {
+		g.pendingText = ""
+		g.submit(text, g.pendingBox)
 	}
 }
 
@@ -177,6 +181,13 @@ func (g *agentPanel) handle(ev agent.Event) {
 		call := g.eventBase + ev.Call
 		g.calls = max(g.calls, call)
 		g.conv.Activity(call, ev.Title, ev.Text, ev.State)
+		if ev.State != agent.ToolRunning && !g.logged[call] {
+			if g.logged == nil {
+				g.logged = map[int]bool{}
+			}
+			g.logged[call] = true
+			g.p.record(g.profile.Name, activity.Tool, toolDetail(ev.Title, ev.Text, ev.State))
+		}
 	}
 	g.record(false)
 }
@@ -193,32 +204,41 @@ func (g *agentPanel) ended() {
 
 // send gives the message in the box to the agent.
 func (g *agentPanel) send() {
-	text := strings.TrimSpace(g.input.Text())
+	g.submit(strings.TrimSpace(g.input.Text()), true)
+}
+
+// submit gives a message to the agent. A message from the box empties it when it
+// is sent; one from another agent does not touch the box. It reports whether
+// the message went, or is waiting for the agent to start.
+func (g *agentPanel) submit(text string, fromBox bool) bool {
 	switch {
 	case text == "":
-		return
+		return false
 	case g.lazy:
 		// The agent starts now, and the message goes when it is ready.
-		g.lazy, g.pendingSend = false, true
+		g.lazy, g.pendingText, g.pendingBox = false, text, fromBox
 		g.start()
-		return
+		return true
 	case g.agent == nil:
 		g.conv.Add(agent.Note, i18n.T("agents.not_running"))
-		return
+		return false
 	case g.status == agentWorking:
 		g.conv.Add(agent.Note, i18n.T("agents.busy"))
-		return
+		return false
 	}
 	g.turn++
 	g.conv.Add(agent.User, text)
 	g.record(false)
 	if err := g.agent.Send(g.turn, text); err != nil {
 		g.conv.Add(agent.Note, err.Error())
-		return
+		return false
 	}
-	g.input.Reset("")
+	if fromBox {
+		g.input.Reset("")
+	}
 	g.status = agentWorking
 	g.view.scroll = 0
+	return true
 }
 
 // cancel stops the answer in progress. What the agent still sends for it is
@@ -240,6 +260,7 @@ func (g *agentPanel) stop() {
 	g.closing = true
 	if g.agent != nil {
 		g.agent.Stop()
+		g.p.record(g.profile.Name, activity.Agent, i18n.T("activity.stopped"))
 	}
 	g.agent = nil
 	g.record(true)
@@ -249,13 +270,21 @@ func (g *agentPanel) stop() {
 func (g *agentPanel) restart() {
 	g.stop()
 	g.closing = false
-	g.lazy, g.pendingSend = false, false
+	g.lazy, g.pendingText = false, ""
 	g.turn++
 	g.conv.Close()
 	g.start()
 	if g.agent != nil {
 		g.conv.Add(agent.Note, i18n.T("agents.restarted"))
 	}
+}
+
+// toolDetail says in a line what a tool call did, for the activity log.
+func toolDetail(title, text string, state int) string {
+	if state == agent.ToolFailed && text != "" {
+		return title + ": " + text
+	}
+	return title
 }
 
 // record keeps in the file the messages that are settled: a complete answer, a

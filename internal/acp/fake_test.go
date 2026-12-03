@@ -108,7 +108,13 @@ func runFake(mode string) {
 				Prompt []struct{ Text string } `json:"prompt"`
 			}
 			json.Unmarshal(m.Params, &p)
-			prompt(f, m, strings.TrimSpace(p.Prompt[0].Text))
+			last := p.Prompt[len(p.Prompt)-1].Text
+			if strings.TrimSpace(last) == "blocks" {
+				f.text(fmt.Sprintf("blocks=%d first=%q", len(p.Prompt), p.Prompt[0].Text))
+				f.respond(m, map[string]any{"stopReason": "end_turn"})
+				continue
+			}
+			prompt(f, m, strings.TrimSpace(last))
 		}
 	}
 }

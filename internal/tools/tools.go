@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/aptecstudio/apcode/internal/settings"
+	"github.com/aptecstudio/apcode/internal/textfile"
 )
 
 // The reasons why a call fails. They are written for the model, and are
@@ -119,6 +120,9 @@ type Host interface {
 	Open(rel string) error
 	// Ask puts a poll to the user.
 	Ask(ctx context.Context, p Poll) (Answer, error)
+	// Handoff gives a task to another agent, after the user allows it, and tells
+	// what happened.
+	Handoff(ctx context.Context, to, task string) (string, error)
 }
 
 // Config says how a set of tools works.
@@ -156,6 +160,9 @@ type Set struct {
 	mu      sync.Mutex
 	next    int
 	allowed map[string]bool // What the user allowed for the session.
+	// seen holds the content of each file as the agent last saw it: read, or
+	// written by it.
+	seen map[string]textfile.Stamp
 }
 
 // New makes the tools of an agent.
@@ -167,13 +174,14 @@ func New(cfg Config) (*Set, error) {
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = 2 * time.Minute
 	}
-	return &Set{cfg: cfg, root: root, allowed: make(map[string]bool)}, nil
+	return &Set{cfg: cfg, root: root, allowed: make(map[string]bool), seen: make(map[string]textfile.Stamp)}, nil
 }
 
 // all lists the tools, in the order that the model sees them.
 var all = []tool{
 	readFileTool, listDirTool, searchTool, editFileTool, writeFileTool, deleteFileTool,
 	runCommandTool, gitStatusTool, gitDiffTool, gitLogTool, openFileTool, askUserTool,
+	readNotesTool, writeNotesTool, handoffTool,
 }
 
 // Definitions lists the tools that the agent may use. A tool that the
@@ -192,7 +200,7 @@ func (s *Set) Definitions() []Spec {
 func (s *Set) available(name string) bool {
 	p := s.cfg.Permissions
 	switch name {
-	case "write_file", "edit_file", "delete_file":
+	case "write_file", "edit_file", "delete_file", "write_notes":
 		return p.Write != settings.Deny
 	case "run_command":
 		return p.Run != settings.Deny
@@ -200,6 +208,44 @@ func (s *Set) available(name string) bool {
 		return p.Read != settings.Deny
 	}
 	return true
+}
+
+// ErrChanged reports a file that changed after the agent saw it.
+var ErrChanged = errors.New("the file changed after you last read it: read it again before changing it")
+
+// note keeps the content of a file as the agent saw it.
+func (s *Set) note(abs string, stamp textfile.Stamp) {
+	s.mu.Lock()
+	s.seen[abs] = stamp
+	s.mu.Unlock()
+}
+
+// fresh keeps the content of a file that was just read to be changed. With
+// strict, it fails when the agent saw another content before: the change would
+// be made from a view of the file that is out of date.
+func (s *Set) fresh(abs string, stamp textfile.Stamp, strict bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if prev, ok := s.seen[abs]; strict && ok && prev != stamp {
+		return ErrChanged
+	}
+	s.seen[abs] = stamp
+	return nil
+}
+
+// stillFresh checks, just before writing, that the file is as the agent saw it.
+// The user may have taken a while to review the change.
+func (s *Set) stillFresh(abs string) error {
+	s.mu.Lock()
+	want, ok := s.seen[abs]
+	s.mu.Unlock()
+	if !ok {
+		return nil
+	}
+	if cur, err := textfile.Current(abs); err == nil && cur != want {
+		return ErrChanged
+	}
+	return nil
 }
 
 // call is one use of a tool.

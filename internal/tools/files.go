@@ -54,10 +54,11 @@ var readFileTool = tool{
 		if err := s.readable(c.ctx, loc); err != nil {
 			return "", err
 		}
-		text, _, _, err := textfile.Read(loc.abs)
+		text, _, stamp, err := textfile.Read(loc.abs)
 		if err != nil {
 			return "", err
 		}
+		s.note(loc.abs, stamp)
 		lines := splitLines(text)
 		first := max(a.Offset, 1) - 1
 		if first > len(lines) {
@@ -306,8 +307,12 @@ var editFileTool = tool{
 			return "", err
 		}
 		c.title = "edit " + loc.name()
-		text, format, _, err := textfile.Read(loc.abs)
+		text, format, stamp, err := textfile.Read(loc.abs)
 		if err != nil {
+			return "", err
+		}
+		// The edit is made on the text just read, whatever the agent saw before.
+		if err := s.fresh(loc.abs, stamp, false); err != nil {
 			return "", err
 		}
 		// Texts come with "\n", as the file is read.
@@ -358,8 +363,11 @@ var writeFileTool = tool{
 		var old string
 		format := textfile.Format{}
 		created := false
-		switch text, f, _, err := textfile.Read(loc.abs); {
+		switch text, f, stamp, err := textfile.Read(loc.abs); {
 		case err == nil:
+			if err := s.fresh(loc.abs, stamp, true); err != nil {
+				return "", err
+			}
 			old, format = text, f
 		case errors.Is(err, fs.ErrNotExist):
 			created = true
@@ -394,8 +402,11 @@ var deleteFileTool = tool{
 			return "", err
 		}
 		c.title = "delete " + loc.name()
-		text, format, _, err := textfile.Read(loc.abs)
+		text, format, stamp, err := textfile.Read(loc.abs)
 		if err != nil {
+			return "", err
+		}
+		if err := s.fresh(loc.abs, stamp, true); err != nil {
 			return "", err
 		}
 		if err := s.apply(c, loc, text, "", format, false, true); err != nil {
@@ -435,15 +446,27 @@ func (s *Set) apply(c *call, loc location, old, updated string, format textfile.
 		return ErrNotAllowed
 	}
 
+	// The review may have taken a while: the file must still be as it was.
+	if err := s.stillFresh(loc.abs); err != nil {
+		return err
+	}
 	var err error
+	var stamp textfile.Stamp
 	if deleted {
 		err = os.Remove(loc.abs)
 	} else {
-		_, err = textfile.Write(loc.abs, updated, format)
+		stamp, err = textfile.Write(loc.abs, updated, format)
 	}
 	if err != nil {
 		return err
 	}
+	s.mu.Lock()
+	if deleted {
+		delete(s.seen, loc.abs)
+	} else {
+		s.seen[loc.abs] = stamp
+	}
+	s.mu.Unlock()
 	if s.cfg.Host != nil {
 		s.cfg.Host.Changed(loc.abs)
 	}

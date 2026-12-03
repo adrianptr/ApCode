@@ -985,6 +985,13 @@ Decisions of the human, taken before the block starts.
   conflicts and the start and end of agents. It holds titles and paths, never
   the content of files. The last 5000 events are kept. The window is Agents,
   Activity.
+- As built: `tools.Set` has `seen` (the stamp of each file as the agent saw it),
+  `Notes()` and the tools `read_notes`, `write_notes` and `handoff`; the notes
+  file is refused when `.apcode` is a link. The tool `handoff` calls
+  `Host.Handoff`, which the application answers with a window (Hand Over, Deny;
+  Deny is the default) and a message in the other panel. `agentPanel.submit` is
+  the way into a panel for a message that does not come from its box. The log is
+  `internal/activity`; the window of the menu Agents is Activity.
 
 ## Conventions
 

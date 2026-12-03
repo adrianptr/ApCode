@@ -512,3 +512,20 @@ func TestNewErrors(t *testing.T) {
 		t.Error("addresses")
 	}
 }
+
+func TestNotesAreInTheSystemPrompt(t *testing.T) {
+	f := newFixture(t, settings.ProtocolOpenAI, nil, openaiText("ok"))
+	f.ask("first")
+	if strings.Contains(jsonOf(f.svc.requests[0]), "Notes of the project") {
+		t.Error("notes from nowhere")
+	}
+	// The notes are read again at each step, so a change shows at once.
+	if err := os.MkdirAll(filepath.Join(f.root, ".apcode"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(f.root, ".apcode", "context.md"), []byte("Always use tabs."), 0o644)
+	f.ask("second")
+	if body := jsonOf(f.svc.requests[1]); !strings.Contains(body, "Notes of the project") || !strings.Contains(body, "Always use tabs.") {
+		t.Errorf("body %s", body)
+	}
+}

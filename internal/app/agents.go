@@ -235,6 +235,16 @@ func (a *App) agentItems() []ui.MenuItem {
 		ui.MenuItem{Label: i18n.T("agents.restart"), Disabled: noAgent, Run: act(func(_ *project, g *agentPanel) { g.restart() })},
 		ui.MenuItem{Label: i18n.T("agents.close"), Disabled: noAgent, Run: act(func(p *project, g *agentPanel) { a.closeAgent(p, g) })},
 		ui.MenuItem{Separator: true},
+		ui.MenuItem{Label: i18n.T("agents.send"), Disabled: func() bool { p := a.current(); return p == nil || len(p.agents) < 2 }, Run: func() {
+			if p := a.current(); p != nil {
+				a.sendToAgent(p)
+			}
+		}},
+		ui.MenuItem{Label: i18n.T("agents.activity"), Disabled: noProject, Run: func() {
+			if p := a.current(); p != nil {
+				a.activityDialog(p)
+			}
+		}},
 		ui.MenuItem{Label: i18n.T("agents.history"), Disabled: noProject, Run: func() {
 			if p := a.current(); p != nil {
 				a.historyDialog(p)

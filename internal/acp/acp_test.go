@@ -59,9 +59,10 @@ func (h *host) Review(_ context.Context, c tools.Change) (bool, error) {
 	h.reviews = append(h.reviews, c)
 	return h.review, nil
 }
-func (h *host) Show(tools.Activity) {}
-func (h *host) Changed(string)      {}
-func (h *host) Open(string) error   { return nil }
+func (h *host) Handoff(context.Context, string, string) (string, error) { return "", nil }
+func (h *host) Show(tools.Activity)                                     {}
+func (h *host) Changed(string)                                          {}
+func (h *host) Open(string) error                                       { return nil }
 func (h *host) Ask(_ context.Context, p tools.Poll) (tools.Answer, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -463,5 +464,22 @@ func TestRPCStrayLinesAndUnknownMethods(t *testing.T) {
 	}
 	if _, err := s.handleRequest("fs/read_text_file", []byte(`{"path": "relative.txt"}`)); err == nil {
 		t.Error("a relative path was accepted")
+	}
+}
+
+func TestNotesGoWithTheFirstMessage(t *testing.T) {
+	f := newFixture(t, "chat", askAllow(), nil)
+	if err := os.MkdirAll(filepath.Join(f.root, ".apcode"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(f.root, ".apcode", "context.md"), []byte("Use tabs.\n"), 0o644)
+	r := f.ask("blocks")
+	if !strings.Contains(r.text, "blocks=2") || !strings.Contains(r.text, "Use tabs.") {
+		t.Errorf("first message: %q", r.text)
+	}
+	// The next messages of the session do not repeat them.
+	r = f.ask("blocks")
+	if !strings.Contains(r.text, "blocks=1") {
+		t.Errorf("second message: %q", r.text)
 	}
 }

@@ -308,10 +308,15 @@ func (b *backend) run(turn int, text string, cancelCh chan struct{}) {
 	var res struct {
 		StopReason string `json:"stopReason"`
 	}
-	err = s.conn.call(ctx, "session/prompt", map[string]any{
-		"sessionId": s.id,
-		"prompt":    []map[string]string{{"type": "text", "text": text}},
-	}, &res)
+	prompt := []map[string]string{{"type": "text", "text": text}}
+	// The notes of the project go with the first message of a session.
+	if !s.notesSent {
+		s.notesSent = true
+		if notes := b.set.Notes(); notes != "" {
+			prompt = append([]map[string]string{{"type": "text", "text": "Notes of the project, shared by the user and the agents (the file " + tools.NotesPath + "):\n\n" + notes}}, prompt...)
+		}
+	}
+	err = s.conn.call(ctx, "session/prompt", map[string]any{"sessionId": s.id, "prompt": prompt}, &res)
 	cancelled := false
 	select {
 	case <-cancelCh:
@@ -367,7 +372,8 @@ type session struct {
 	exited chan struct{}
 	id     string
 
-	auth []authMethod
+	auth      []authMethod
+	notesSent bool
 
 	tmu       sync.Mutex
 	terminals map[string]*tools.Terminal

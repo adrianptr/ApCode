@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/aptecstudio/apcode/internal/activity"
 	"github.com/aptecstudio/apcode/internal/history"
 	"github.com/aptecstudio/apcode/internal/i18n"
 	"github.com/aptecstudio/apcode/internal/input"
@@ -36,6 +37,7 @@ type project struct {
 
 	config  settings.Project // The settings of the project, which change the editor.
 	history history.Folder   // The saved conversations of its agents.
+	log     *activity.Log    // What its agents did.
 
 	git          *gitPanel
 	agentPanel   *placeholder // Stands for the agents when there is none.
@@ -60,6 +62,7 @@ func newProject(a *App, root string) *project {
 		agentPanel: &placeholder{},
 	}
 	p.history = history.Open(a.store.Dir, root)
+	p.log = activity.Open(a.store.Dir, root)
 	p.tree = newTree(a, root, p.openFile)
 	p.find = newFinder(p)
 	p.git = newGitPanel(p)
@@ -298,6 +301,30 @@ func (p *project) restore(s state.Session) {
 			size.pane.Size = max(size.saved, size.pane.Min)
 		}
 	}
+}
+
+// record adds an event to the activity log of the project. A log that cannot be
+// written does not stop the work.
+func (p *project) record(agentName, kind, detail string) {
+	p.log.Add(activity.Event{Agent: agentName, Kind: kind, Detail: detail})
+}
+
+// agentFor finds the panel of the agent that has a name, other than one: an
+// agent that is free is preferred.
+func (p *project) agentFor(name string, except *agentPanel) *agentPanel {
+	var found *agentPanel
+	for _, g := range p.agents {
+		if g == except || g.profile.Name != name {
+			continue
+		}
+		if g.status != agentWorking {
+			return g
+		}
+		if found == nil {
+			found = g
+		}
+	}
+	return found
 }
 
 // historyKept is how many conversations of a project are kept, besides those

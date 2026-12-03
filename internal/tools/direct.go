@@ -32,13 +32,14 @@ func (s *Set) ReadText(ctx context.Context, path string, line, limit int) (strin
 	if err := s.readable(ctx, loc); err != nil {
 		return "", err
 	}
-	text, _, _, err := textfile.Read(loc.abs)
+	text, _, stamp, err := textfile.Read(loc.abs)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", ErrNotFound
 	}
 	if err != nil {
 		return "", err
 	}
+	s.note(loc.abs, stamp)
 	if line <= 1 && limit <= 0 {
 		return text, nil
 	}
@@ -62,8 +63,11 @@ func (s *Set) WriteText(ctx context.Context, path, content string) error {
 	var old string
 	var format textfile.Format
 	created := false
-	switch text, f, _, err := textfile.Read(loc.abs); {
+	switch text, f, stamp, err := textfile.Read(loc.abs); {
 	case err == nil:
+		if err := s.fresh(loc.abs, stamp, true); err != nil {
+			return err
+		}
 		old, format = text, f
 	case errors.Is(err, fs.ErrNotExist):
 		created = true

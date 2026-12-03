@@ -138,10 +138,10 @@ is released when every phase is complete.
 
 ## Phase 8: multi-agent coordination
 
-- [ ] Shared project context for all agents.
-- [ ] File conflict detection between agents and the human.
-- [ ] Task handoff between agents.
-- [ ] Activity log per project.
+- [x] Shared project context for all agents.
+- [x] File conflict detection between agents and the human.
+- [x] Task handoff between agents.
+- [x] Activity log per project.
 
 ## Phase 9: hardening and release
 

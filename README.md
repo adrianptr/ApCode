@@ -63,6 +63,7 @@ Planned (see [ROADMAP.md](ROADMAP.md)):
 - Blue and black themes, switchable at runtime
 - Every section of the screen can be hidden
 - Keyboard and mouse support
+- Coordination of agents: notes shared by all of them, detection of conflicts on files, tasks handed over with the approval of the user, and a log of the activity
 - Conversations kept for each project and agents reopened with the session, with a History window
 - Keys for the agents from an environment variable, the key store of the system or a window that asks (never written in a file)
 - Tools for the agents, with permissions of deny, ask or allow: read and search files, edits shown as a diff to apply or reject, commands that wait for approval, git, and questions to the user
@@ -213,6 +214,7 @@ read or written back.
 | `internal/vt` | Terminal emulator: escape sequences, screen grid and keys |
 | `internal/pty` | Programs in a pseudo terminal: Linux, macOS and ConPTY on Windows |
 | `internal/agent` | The agent interface, its events and conversations |
+| `internal/activity` | The log of what the agents of a project did |
 | `internal/history` | Saved conversations of the agents, in the folder of the user |
 | `internal/acp` | The process backend: command line agents with the Agent Client Protocol over stdio |
 | `internal/llm` | The HTTP backends: Anthropic Messages and OpenAI compatible Chat Completions, with streaming and tools |

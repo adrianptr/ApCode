@@ -255,6 +255,13 @@ func (b *backend) systemPrompt() string {
 	if p := strings.TrimSpace(b.profile.SystemPrompt); p != "" {
 		s.WriteString("\n\n" + p)
 	}
+	// The notes of the project are read again at every step, because the user and
+	// the other agents change them.
+	if b.set != nil {
+		if notes := b.set.Notes(); notes != "" {
+			s.WriteString("\n\nNotes of the project, shared by the user and the agents (the file " + tools.NotesPath + "):\n\n" + notes)
+		}
+	}
 	return s.String()
 }
 
