@@ -1,9 +1,7 @@
 package app
 
 import (
-	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/aptecstudio/apcode/internal/editor"
 	"github.com/aptecstudio/apcode/internal/i18n"
@@ -321,7 +319,8 @@ func (a *App) newMenu() *ui.MenuBar {
 				{Label: i18n.T("settings.section.agents"), Run: func() { a.settingsDialog(6) }},
 			}},
 			{Title: i18n.T("menu.help"), Items: []ui.MenuItem{
-				{Label: i18n.T("menu.help.shortcuts"), Command: cmdHelp},
+				{Label: i18n.T("menu.help.contents"), Command: cmdHelp},
+				{Label: i18n.T("menu.help.shortcuts"), Run: func() { a.helpAt(len(a.helpTopics()) - 1) }},
 				{Label: i18n.T("menu.help.about"), Run: a.about},
 			}},
 		},
@@ -359,20 +358,4 @@ func (a *App) updateMenu() {
 	}
 	a.menu.Menus[projectMenu].Items = items
 	a.menu.Menus[agentsMenu].Items = a.agentItems()
-}
-
-// help lists the shortcuts.
-func (a *App) help() {
-	list := &ui.List{}
-	for _, b := range a.ui.Keys.Bindings() {
-		keys := make([]string, len(b.Keys))
-		for i, k := range b.Keys {
-			keys[i] = k.String()
-		}
-		list.Items = append(list.Items, fmt.Sprintf("%-24s %s", strings.Join(keys, ", "), i18n.Word("hint", b.Title)))
-	}
-	d := &ui.Dialog{Title: i18n.T("help.title"), Width: 58, Height: len(list.Items) + 6, Body: &ui.Frame{Body: list}}
-	d.Buttons = []*ui.Button{{Label: i18n.T("button.close"), OnPress: d.Close}}
-	list.OnActivate = func(int) { d.Close() }
-	a.ui.Open(d)
 }

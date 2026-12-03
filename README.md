@@ -15,10 +15,12 @@ you, inside a text user interface. It runs in any terminal emulator and in
 native consoles on Windows, Linux and macOS, as a single binary with almost no
 dependencies.
 
-The project is in early development: the workspace, the code editor and the git
-panel work, while the agents are not implemented yet. Unsaved changes are
-kept as drafts and offered again after a sudden end of the program.
-See [ROADMAP.md](ROADMAP.md) for the plan.
+All the phases of the [roadmap](ROADMAP.md) are built: the workspace, the code
+editor, the git panel, the terminals, and agents that work in the project and
+coordinate with each other. It is being tried on real machines and with real
+agents before version 1.0.0. The [user guide](docs/USER_GUIDE.md) is also the
+help of the program (`f1`). Unsaved changes are kept as drafts and offered
+again after a sudden end of the program.
 
 ## Screenshots
 
@@ -46,7 +48,7 @@ permissions, approval policy, limits, context and panel options.
 
 ## Features
 
-Planned (see [ROADMAP.md](ROADMAP.md)):
+What it does:
 
 - Several projects open at the same time, in the project bar
 - Folder tree sidebar with file operations
@@ -100,7 +102,7 @@ go build -o apcode ./cmd/apcode
 ```
 
 Each argument is a folder to open as a project; with none, the current folder
-is opened. Press `f1` for the shortcuts and `ctrl+q` to quit.
+is opened. Press `f1` for the help and the shortcuts, and `ctrl+q` to quit.
 
 On Windows the binary is `apcode.exe`:
 
@@ -137,6 +139,8 @@ Other commands, all run from the repository root:
 | `go vet ./...` | Reports suspicious code |
 | `gofmt -l .` | Lists the files that are not formatted (the output must be empty) |
 | `gofmt -w .` | Formats all the files |
+| `go run ./cmd/devtool guide` | Writes `docs/USER_GUIDE.md` from the help of the program |
+| `go test -run X -bench Large ./internal/app` | Measures the program on a project of 50000 files and a file of 500000 lines |
 | `go build ./cmd/apcode` | Builds the binary for the current system |
 
 To run all the checks, and also vet the code for every release system:

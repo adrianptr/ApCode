@@ -4,6 +4,7 @@
 // Run it from the root of the repository:
 //
 //	go run ./cmd/devtool check
+//	go run ./cmd/devtool guide
 //	go run ./cmd/devtool release 0.1.0
 package main
 
@@ -22,12 +23,15 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/aptecstudio/apcode/internal/app"
 )
 
 const usage = `usage: go run ./cmd/devtool <command>
 
 commands:
   check              format, vet and test, then vet for every release system
+  guide              write docs/USER_GUIDE.md from the help of the program
   release <version>  run check and write the release archives to dist/
 `
 
@@ -54,6 +58,8 @@ func main() {
 	switch args := os.Args[1:]; {
 	case len(args) == 1 && args[0] == "check":
 		err = check()
+	case len(args) == 1 && args[0] == "guide":
+		err = writeGuide()
 	case len(args) == 2 && args[0] == "release":
 		err = release(args[1])
 	default:
@@ -85,6 +91,31 @@ func crossEnv(goos, goarch string) []string {
 	return []string{"CGO_ENABLED=0", "GOOS=" + goos, "GOARCH=" + goarch}
 }
 
+// guidePath is the user guide, generated from the help of the program.
+const guidePath = "docs/USER_GUIDE.md"
+
+// writeGuide writes the user guide.
+func writeGuide() error {
+	text, err := app.GuideMarkdown()
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(guidePath, []byte(text), 0o644)
+}
+
+// checkGuide reports a user guide that does not match the help of the program.
+func checkGuide() error {
+	want, err := app.GuideMarkdown()
+	if err != nil {
+		return err
+	}
+	have, err := os.ReadFile(guidePath)
+	if err != nil || string(have) != want {
+		return fmt.Errorf("%s is not up to date: run go run ./cmd/devtool guide", guidePath)
+	}
+	return nil
+}
+
 func check() error {
 	var unformatted bytes.Buffer
 	gofmt := command(nil, "gofmt", "-l", ".")
@@ -96,6 +127,9 @@ func check() error {
 		return fmt.Errorf("files not formatted:\n%s", unformatted.String())
 	}
 
+	if err := checkGuide(); err != nil {
+		return err
+	}
 	if err := command(nil, "go", "vet", "./...").Run(); err != nil {
 		return fmt.Errorf("go vet: %w", err)
 	}
@@ -134,7 +168,7 @@ func release(version string) error {
 		return err
 	}
 	var documents []file
-	for _, name := range append([]string{"LICENSE", "README.md"}, packs...) {
+	for _, name := range append([]string{"LICENSE", "README.md", "docs/USER_GUIDE.md"}, packs...) {
 		data, err := os.ReadFile(name)
 		if err != nil {
 			return err

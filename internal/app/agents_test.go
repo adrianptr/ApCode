@@ -1,8 +1,11 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/aptecstudio/apcode/internal/agent"
 	"github.com/aptecstudio/apcode/internal/settings"
@@ -342,4 +345,63 @@ func TestAgentScroll(t *testing.T) {
 	h.press("backspace")
 	h.press("down", "down")
 	h.expect("THE END")
+}
+
+func TestHelp(t *testing.T) {
+	h := start(t)
+	h.press("f1")
+	h.expect("Help", "First steps", "Projects", "Editor", "Find and replace", "Git", "Agents", "Terminals", "Settings", "Shortcuts",
+		"ApCode is a code editor with a text interface")
+	// The keys in the text are the ones that are bound.
+	h.expect("Press f10 to open the menu bar and ctrl+o to open")
+	h.press("down")
+	h.expect("A project is a folder.")
+	// Long pages scroll, and the shortcuts are the last page.
+	for range 4 {
+		h.press("down")
+	}
+	h.expect("An agent is an AI that works in the project.") // The agents page.
+	h.press("pgdn")
+	h.reject("An agent is an AI that works in the project.")
+	h.press("pgup")
+	h.expect("An agent is an AI that works in the project.")
+	h.press("down", "down", "down")
+	h.expect("ctrl+q")
+	h.press("esc")
+	h.reject("Find and replace")
+
+	// A key that was changed shows changed, and the menu opens the shortcuts.
+	h.set(func(g *settings.Global) { g.Keys = map[string][]string{"open project": {"ctrl+p"}} })
+	h.press("f1")
+	h.expect("ctrl+p to open a project folder")
+	h.press("esc")
+	h.press("alt+h")
+	h.expect("Contents", "Shortcuts", "About")
+	h.press("esc")
+	h.a.helpAt(len(h.a.helpTopics()) - 1)
+	h.draw()
+	h.expect("quit")
+	h.press("esc")
+}
+
+func TestUserGuideIsUpToDate(t *testing.T) {
+	want, err := GuideMarkdown()
+	if err != nil {
+		t.Fatal(err)
+	}
+	have, err := os.ReadFile(filepath.Join("..", "..", "docs", "USER_GUIDE.md"))
+	if err != nil || string(have) != want {
+		t.Errorf("docs/USER_GUIDE.md is not up to date: run go run ./cmd/devtool guide (%v)", err)
+	}
+	for _, text := range []string{"# ApCode user guide", "## Agents", "## Shortcuts", "```text"} {
+		if !strings.Contains(want, text) {
+			t.Errorf("the guide lacks %q", text)
+		}
+	}
+	// No page is written in capitals.
+	for _, line := range strings.Split(want, "\n") {
+		if len(line) > 8 && strings.ToUpper(line) == line && strings.ContainsFunc(line, unicode.IsLetter) && !strings.HasPrefix(line, "```") {
+			t.Errorf("line in capitals: %q", line)
+		}
+	}
 }

@@ -1023,6 +1023,12 @@ Decisions of the human, taken before the block starts.
   above 256 matches. The count with a regular expression over a very large file
   still takes about a second, but it is capped, so it is only a slow count
   when there are few matches.
+- As built (help): `internal/app/help.go`. The pages are `help.*.title` and
+  `help.*.text` of the language packs, with the keys filled in from the current
+  bindings; the last page lists every binding. `GuideMarkdown` writes the
+  guide, `go run ./cmd/devtool guide` writes `docs/USER_GUIDE.md`, `devtool
+  check` and the test `TestUserGuideIsUpToDate` fail when it is not up to
+  date, and the release archives carry it.
 - Release: version, notes, README and local builds with `devtool` are prepared,
   but no tag is created or pushed until the user has tried everything and says
   so (see AGENTS.md).
