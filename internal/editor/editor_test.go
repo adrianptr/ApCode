@@ -8,11 +8,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/aptecstudio/apcode/internal/input"
-	"github.com/aptecstudio/apcode/internal/keymap"
-	"github.com/aptecstudio/apcode/internal/screen"
-	"github.com/aptecstudio/apcode/internal/syntax"
-	"github.com/aptecstudio/apcode/internal/ui"
+	"github.com/adrianptr/apcode/internal/input"
+	"github.com/adrianptr/apcode/internal/keymap"
+	"github.com/adrianptr/apcode/internal/screen"
+	"github.com/adrianptr/apcode/internal/syntax"
+	"github.com/adrianptr/apcode/internal/ui"
 )
 
 type harness struct {

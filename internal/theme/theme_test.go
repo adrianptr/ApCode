@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/aptecstudio/apcode/internal/screen"
+	"github.com/adrianptr/apcode/internal/screen"
 )
 
 func TestGet(t *testing.T) {

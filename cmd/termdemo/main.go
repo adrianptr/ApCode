@@ -10,9 +10,9 @@ import (
 	"runtime"
 	"strconv"
 
-	"github.com/aptecstudio/apcode/internal/input"
-	"github.com/aptecstudio/apcode/internal/screen"
-	"github.com/aptecstudio/apcode/internal/term"
+	"github.com/adrianptr/apcode/internal/input"
+	"github.com/adrianptr/apcode/internal/screen"
+	"github.com/adrianptr/apcode/internal/term"
 )
 
 const help = " ctrl+q quit  ctrl+l color level  ctrl+r redraw  ctrl+p test panic"

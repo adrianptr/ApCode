@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/aptecstudio/apcode/internal/textfile"
+	"github.com/adrianptr/apcode/internal/textfile"
 )
 
 // NotesPath is the file of the notes of the project, shared by the agents, in

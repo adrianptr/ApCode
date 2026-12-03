@@ -4,9 +4,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/aptecstudio/apcode/internal/input"
-	"github.com/aptecstudio/apcode/internal/screen"
-	"github.com/aptecstudio/apcode/internal/width"
+	"github.com/adrianptr/apcode/internal/input"
+	"github.com/adrianptr/apcode/internal/screen"
+	"github.com/adrianptr/apcode/internal/width"
 )
 
 // Label is a line or a paragraph of text.

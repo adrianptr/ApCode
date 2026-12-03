@@ -9,7 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/aptecstudio/apcode/internal/input"
+	"github.com/adrianptr/apcode/internal/input"
 )
 
 // Command names an action, such as "quit".

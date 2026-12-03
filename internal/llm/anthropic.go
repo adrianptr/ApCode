@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/aptecstudio/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/i18n"
 )
 
 // anthropic speaks the Messages API.

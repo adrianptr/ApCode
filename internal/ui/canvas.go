@@ -6,10 +6,10 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/aptecstudio/apcode/internal/input"
-	"github.com/aptecstudio/apcode/internal/screen"
-	"github.com/aptecstudio/apcode/internal/theme"
-	"github.com/aptecstudio/apcode/internal/width"
+	"github.com/adrianptr/apcode/internal/input"
+	"github.com/adrianptr/apcode/internal/screen"
+	"github.com/adrianptr/apcode/internal/theme"
+	"github.com/adrianptr/apcode/internal/width"
 )
 
 // Rect is a rectangle of cells.

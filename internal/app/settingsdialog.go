@@ -6,10 +6,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/aptecstudio/apcode/internal/i18n"
-	"github.com/aptecstudio/apcode/internal/settings"
-	"github.com/aptecstudio/apcode/internal/theme"
-	"github.com/aptecstudio/apcode/internal/ui"
+	"github.com/adrianptr/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/settings"
+	"github.com/adrianptr/apcode/internal/theme"
+	"github.com/adrianptr/apcode/internal/ui"
 )
 
 // The size of the window of the settings, and the width of its list.

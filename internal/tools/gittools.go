@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/aptecstudio/apcode/internal/git"
+	"github.com/adrianptr/apcode/internal/git"
 )
 
 // maxGitText is the most that the git tools return.

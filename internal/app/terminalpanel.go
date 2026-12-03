@@ -6,12 +6,12 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/aptecstudio/apcode/internal/i18n"
-	"github.com/aptecstudio/apcode/internal/input"
-	"github.com/aptecstudio/apcode/internal/pty"
-	"github.com/aptecstudio/apcode/internal/settings"
-	"github.com/aptecstudio/apcode/internal/ui"
-	"github.com/aptecstudio/apcode/internal/vt"
+	"github.com/adrianptr/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/input"
+	"github.com/adrianptr/apcode/internal/pty"
+	"github.com/adrianptr/apcode/internal/settings"
+	"github.com/adrianptr/apcode/internal/ui"
+	"github.com/adrianptr/apcode/internal/vt"
 )
 
 // terminalChunk is what the program of a terminal produced: bytes of output,

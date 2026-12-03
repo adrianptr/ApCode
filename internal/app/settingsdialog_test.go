@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aptecstudio/apcode/internal/settings"
-	"github.com/aptecstudio/apcode/internal/state"
-	"github.com/aptecstudio/apcode/internal/theme"
+	"github.com/adrianptr/apcode/internal/settings"
+	"github.com/adrianptr/apcode/internal/state"
+	"github.com/adrianptr/apcode/internal/theme"
 )
 
 func TestSettingsEditor(t *testing.T) {

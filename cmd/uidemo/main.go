@@ -7,10 +7,10 @@ import (
 	"os"
 	"strings"
 
-	"github.com/aptecstudio/apcode/internal/keymap"
-	"github.com/aptecstudio/apcode/internal/theme"
-	"github.com/aptecstudio/apcode/internal/ui"
-	"github.com/aptecstudio/apcode/internal/version"
+	"github.com/adrianptr/apcode/internal/keymap"
+	"github.com/adrianptr/apcode/internal/theme"
+	"github.com/adrianptr/apcode/internal/ui"
+	"github.com/adrianptr/apcode/internal/version"
 )
 
 // The commands of the demo.

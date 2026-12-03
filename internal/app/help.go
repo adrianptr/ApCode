@@ -5,11 +5,11 @@ import (
 	"os"
 	"strings"
 
-	"github.com/aptecstudio/apcode/internal/i18n"
-	"github.com/aptecstudio/apcode/internal/input"
-	"github.com/aptecstudio/apcode/internal/keymap"
-	"github.com/aptecstudio/apcode/internal/state"
-	"github.com/aptecstudio/apcode/internal/ui"
+	"github.com/adrianptr/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/input"
+	"github.com/adrianptr/apcode/internal/keymap"
+	"github.com/adrianptr/apcode/internal/state"
+	"github.com/adrianptr/apcode/internal/ui"
 )
 
 // helpTopic is a page of the help.

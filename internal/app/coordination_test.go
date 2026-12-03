@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aptecstudio/apcode/internal/activity"
-	"github.com/aptecstudio/apcode/internal/settings"
-	"github.com/aptecstudio/apcode/internal/tools"
+	"github.com/adrianptr/apcode/internal/activity"
+	"github.com/adrianptr/apcode/internal/settings"
+	"github.com/adrianptr/apcode/internal/tools"
 )
 
 func TestHandoff(t *testing.T) {

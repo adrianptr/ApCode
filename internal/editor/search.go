@@ -7,7 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/aptecstudio/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/i18n"
 )
 
 // Search says what to look for. The text is searched as a whole, so a

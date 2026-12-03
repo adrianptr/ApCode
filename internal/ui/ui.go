@@ -10,11 +10,11 @@ import (
 	"slices"
 	"syscall"
 
-	"github.com/aptecstudio/apcode/internal/input"
-	"github.com/aptecstudio/apcode/internal/keymap"
-	"github.com/aptecstudio/apcode/internal/screen"
-	"github.com/aptecstudio/apcode/internal/term"
-	"github.com/aptecstudio/apcode/internal/theme"
+	"github.com/adrianptr/apcode/internal/input"
+	"github.com/adrianptr/apcode/internal/keymap"
+	"github.com/adrianptr/apcode/internal/screen"
+	"github.com/adrianptr/apcode/internal/term"
+	"github.com/adrianptr/apcode/internal/theme"
 )
 
 // Overlay is a window drawn above the screen, such as a dialog or a menu. Only

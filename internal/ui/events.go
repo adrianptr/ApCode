@@ -1,6 +1,6 @@
 package ui
 
-import "github.com/aptecstudio/apcode/internal/input"
+import "github.com/adrianptr/apcode/internal/input"
 
 // isKey reports whether ev is the key with the given code and no modifiers.
 func isKey(ev input.Event, code input.Code) bool {

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aptecstudio/apcode/internal/i18n"
-	"github.com/aptecstudio/apcode/internal/settings"
+	"github.com/adrianptr/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/settings"
 )
 
 func TestLanguage(t *testing.T) {

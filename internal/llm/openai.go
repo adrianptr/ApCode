@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/aptecstudio/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/i18n"
 )
 
 // openai speaks Chat Completions, as many services do.

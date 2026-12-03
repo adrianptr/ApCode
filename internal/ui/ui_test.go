@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aptecstudio/apcode/internal/input"
-	"github.com/aptecstudio/apcode/internal/keymap"
-	"github.com/aptecstudio/apcode/internal/screen"
+	"github.com/adrianptr/apcode/internal/input"
+	"github.com/adrianptr/apcode/internal/keymap"
+	"github.com/adrianptr/apcode/internal/screen"
 )
 
 // harness drives a UI as a terminal would, drawing after every event.

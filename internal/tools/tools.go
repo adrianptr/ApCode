@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/aptecstudio/apcode/internal/settings"
-	"github.com/aptecstudio/apcode/internal/textfile"
+	"github.com/adrianptr/apcode/internal/settings"
+	"github.com/adrianptr/apcode/internal/textfile"
 )
 
 // The reasons why a call fails. They are written for the model, and are

@@ -1,7 +1,7 @@
 package app
 
 import (
-	"github.com/aptecstudio/apcode/internal/settings"
+	"github.com/adrianptr/apcode/internal/settings"
 )
 
 // setErr changes the settings of the user as the settings window does, and

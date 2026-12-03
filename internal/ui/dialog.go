@@ -1,9 +1,9 @@
 package ui
 
 import (
-	"github.com/aptecstudio/apcode/internal/i18n"
-	"github.com/aptecstudio/apcode/internal/input"
-	"github.com/aptecstudio/apcode/internal/width"
+	"github.com/adrianptr/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/input"
+	"github.com/adrianptr/apcode/internal/width"
 )
 
 // attacher is an overlay that needs to know the UI that shows it.

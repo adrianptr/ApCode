@@ -2,7 +2,7 @@ package app
 
 import (
 	"errors"
-	"github.com/aptecstudio/apcode/internal/secrets"
+	"github.com/adrianptr/apcode/internal/secrets"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aptecstudio/apcode/internal/files"
-	"github.com/aptecstudio/apcode/internal/input"
-	"github.com/aptecstudio/apcode/internal/keymap"
-	"github.com/aptecstudio/apcode/internal/screen"
-	"github.com/aptecstudio/apcode/internal/state"
+	"github.com/adrianptr/apcode/internal/files"
+	"github.com/adrianptr/apcode/internal/input"
+	"github.com/adrianptr/apcode/internal/keymap"
+	"github.com/adrianptr/apcode/internal/screen"
+	"github.com/adrianptr/apcode/internal/state"
 )
 
 type harness struct {

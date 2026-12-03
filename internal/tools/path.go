@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/aptecstudio/apcode/internal/settings"
+	"github.com/adrianptr/apcode/internal/settings"
 )
 
 // resolveRoot gives the folder of a project, with links resolved.

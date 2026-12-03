@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/aptecstudio/apcode/internal/git"
-	"github.com/aptecstudio/apcode/internal/i18n"
-	"github.com/aptecstudio/apcode/internal/ui"
+	"github.com/adrianptr/apcode/internal/git"
+	"github.com/adrianptr/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/ui"
 )
 
 // operationName returns the name of a git operation that can stop, in the

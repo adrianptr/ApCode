@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/aptecstudio/apcode/internal/input"
+	"github.com/adrianptr/apcode/internal/input"
 )
 
 // modifier returns the number that the sequences of xterm use for a set of

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aptecstudio/apcode/internal/agent"
+	"github.com/adrianptr/apcode/internal/agent"
 )
 
 func TestKeepAndResume(t *testing.T) {

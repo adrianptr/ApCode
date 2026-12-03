@@ -3,7 +3,7 @@ package ui
 import (
 	"strings"
 
-	"github.com/aptecstudio/apcode/internal/width"
+	"github.com/adrianptr/apcode/internal/width"
 )
 
 // Wrap breaks text into lines of at most the given number of cells, between

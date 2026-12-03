@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aptecstudio/apcode/internal/input"
-	"github.com/aptecstudio/apcode/internal/screen"
+	"github.com/adrianptr/apcode/internal/input"
+	"github.com/adrianptr/apcode/internal/screen"
 )
 
 // write feeds text to a terminal.

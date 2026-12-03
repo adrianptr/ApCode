@@ -22,7 +22,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/aptecstudio/apcode/internal/agent"
+	"github.com/adrianptr/apcode/internal/agent"
 )
 
 const (

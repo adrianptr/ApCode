@@ -3,8 +3,8 @@ package app
 import (
 	"fmt"
 
-	"github.com/aptecstudio/apcode/internal/i18n"
-	"github.com/aptecstudio/apcode/internal/ui"
+	"github.com/adrianptr/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/ui"
 )
 
 // activityShown is how many events the window shows.

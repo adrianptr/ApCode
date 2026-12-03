@@ -11,8 +11,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/aptecstudio/apcode/internal/i18n"
-	"github.com/aptecstudio/apcode/internal/theme"
+	"github.com/adrianptr/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/theme"
 )
 
 // The ways to indent with the tab key.

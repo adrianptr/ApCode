@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/aptecstudio/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/i18n"
 )
 
 // ErrUnsupported reports a system where a pseudo terminal is not available.

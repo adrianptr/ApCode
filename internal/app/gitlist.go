@@ -1,11 +1,11 @@
 package app
 
 import (
-	"github.com/aptecstudio/apcode/internal/git"
-	"github.com/aptecstudio/apcode/internal/input"
-	"github.com/aptecstudio/apcode/internal/screen"
-	"github.com/aptecstudio/apcode/internal/theme"
-	"github.com/aptecstudio/apcode/internal/ui"
+	"github.com/adrianptr/apcode/internal/git"
+	"github.com/adrianptr/apcode/internal/input"
+	"github.com/adrianptr/apcode/internal/screen"
+	"github.com/adrianptr/apcode/internal/theme"
+	"github.com/adrianptr/apcode/internal/ui"
 )
 
 type rowKind int

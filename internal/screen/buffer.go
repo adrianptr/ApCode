@@ -3,7 +3,7 @@ package screen
 import (
 	"unicode"
 
-	"github.com/aptecstudio/apcode/internal/width"
+	"github.com/adrianptr/apcode/internal/width"
 )
 
 // Attr is a set of text attributes.

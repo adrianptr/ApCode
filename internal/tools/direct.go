@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/aptecstudio/apcode/internal/pty"
-	"github.com/aptecstudio/apcode/internal/settings"
-	"github.com/aptecstudio/apcode/internal/textfile"
+	"github.com/adrianptr/apcode/internal/pty"
+	"github.com/adrianptr/apcode/internal/settings"
+	"github.com/adrianptr/apcode/internal/textfile"
 )
 
 // ErrNotFound reports a file or a terminal that does not exist.

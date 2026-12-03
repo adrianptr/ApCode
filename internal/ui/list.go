@@ -1,6 +1,6 @@
 package ui
 
-import "github.com/aptecstudio/apcode/internal/input"
+import "github.com/adrianptr/apcode/internal/input"
 
 // List is a column of items with one selected, with a scroll bar when they do
 // not fit.

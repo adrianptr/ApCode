@@ -1,12 +1,12 @@
 package app
 
 import (
-	"github.com/aptecstudio/apcode/internal/editor"
-	"github.com/aptecstudio/apcode/internal/i18n"
-	"github.com/aptecstudio/apcode/internal/input"
-	"github.com/aptecstudio/apcode/internal/keymap"
-	"github.com/aptecstudio/apcode/internal/ui"
-	"github.com/aptecstudio/apcode/internal/width"
+	"github.com/adrianptr/apcode/internal/editor"
+	"github.com/adrianptr/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/input"
+	"github.com/adrianptr/apcode/internal/keymap"
+	"github.com/adrianptr/apcode/internal/ui"
+	"github.com/adrianptr/apcode/internal/width"
 )
 
 // finder searches and replaces in the active file, in a dialog that stays open

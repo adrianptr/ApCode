@@ -9,12 +9,12 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/aptecstudio/apcode/internal/activity"
-	"github.com/aptecstudio/apcode/internal/agent"
-	"github.com/aptecstudio/apcode/internal/i18n"
-	"github.com/aptecstudio/apcode/internal/input"
-	"github.com/aptecstudio/apcode/internal/tools"
-	"github.com/aptecstudio/apcode/internal/ui"
+	"github.com/adrianptr/apcode/internal/activity"
+	"github.com/adrianptr/apcode/internal/agent"
+	"github.com/adrianptr/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/input"
+	"github.com/adrianptr/apcode/internal/tools"
+	"github.com/adrianptr/apcode/internal/ui"
 )
 
 // post runs a function in the goroutine of the interface. The tests have no

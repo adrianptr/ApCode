@@ -7,12 +7,12 @@ import (
 	"io"
 	"os"
 
-	"github.com/aptecstudio/apcode/internal/acp"
-	"github.com/aptecstudio/apcode/internal/app"
-	"github.com/aptecstudio/apcode/internal/i18n"
-	"github.com/aptecstudio/apcode/internal/llm"
-	"github.com/aptecstudio/apcode/internal/state"
-	"github.com/aptecstudio/apcode/internal/version"
+	"github.com/adrianptr/apcode/internal/acp"
+	"github.com/adrianptr/apcode/internal/app"
+	"github.com/adrianptr/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/llm"
+	"github.com/adrianptr/apcode/internal/state"
+	"github.com/adrianptr/apcode/internal/version"
 )
 
 const usage = `usage: apcode [options] [path ...]

@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aptecstudio/apcode/internal/agent"
-	"github.com/aptecstudio/apcode/internal/settings"
-	"github.com/aptecstudio/apcode/internal/tools"
+	"github.com/adrianptr/apcode/internal/agent"
+	"github.com/adrianptr/apcode/internal/settings"
+	"github.com/adrianptr/apcode/internal/tools"
 )
 
 func TestReadSSE(t *testing.T) {

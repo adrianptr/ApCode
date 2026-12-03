@@ -1,4 +1,4 @@
-module github.com/aptecstudio/apcode
+module github.com/adrianptr/apcode
 
 go 1.26.0
 

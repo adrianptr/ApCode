@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aptecstudio/apcode/internal/agent"
-	"github.com/aptecstudio/apcode/internal/screen"
-	"github.com/aptecstudio/apcode/internal/settings"
+	"github.com/adrianptr/apcode/internal/agent"
+	"github.com/adrianptr/apcode/internal/screen"
+	"github.com/adrianptr/apcode/internal/settings"
 )
 
 func TestShellCommand(t *testing.T) {

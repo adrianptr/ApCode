@@ -14,15 +14,15 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/aptecstudio/apcode/internal/git"
-	"github.com/aptecstudio/apcode/internal/i18n"
-	"github.com/aptecstudio/apcode/internal/keymap"
-	"github.com/aptecstudio/apcode/internal/secrets"
-	"github.com/aptecstudio/apcode/internal/settings"
-	"github.com/aptecstudio/apcode/internal/state"
-	"github.com/aptecstudio/apcode/internal/term"
-	"github.com/aptecstudio/apcode/internal/theme"
-	"github.com/aptecstudio/apcode/internal/ui"
+	"github.com/adrianptr/apcode/internal/git"
+	"github.com/adrianptr/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/keymap"
+	"github.com/adrianptr/apcode/internal/secrets"
+	"github.com/adrianptr/apcode/internal/settings"
+	"github.com/adrianptr/apcode/internal/state"
+	"github.com/adrianptr/apcode/internal/term"
+	"github.com/adrianptr/apcode/internal/theme"
+	"github.com/adrianptr/apcode/internal/ui"
 )
 
 // gitTimeout limits the commands that read the repository.

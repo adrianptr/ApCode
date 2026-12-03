@@ -8,8 +8,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/aptecstudio/apcode/internal/i18n"
-	"github.com/aptecstudio/apcode/internal/theme"
+	"github.com/adrianptr/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/theme"
 )
 
 // The limits of the values.

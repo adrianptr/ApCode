@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/aptecstudio/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/i18n"
 )
 
 // timeLayout starts the name of every entry of the trash.

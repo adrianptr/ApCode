@@ -1,10 +1,10 @@
 package app
 
 import (
-	"github.com/aptecstudio/apcode/internal/i18n"
-	"github.com/aptecstudio/apcode/internal/input"
-	"github.com/aptecstudio/apcode/internal/ui"
-	"github.com/aptecstudio/apcode/internal/version"
+	"github.com/adrianptr/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/input"
+	"github.com/adrianptr/apcode/internal/ui"
+	"github.com/adrianptr/apcode/internal/version"
 )
 
 // about opens the window with the version of ApCode and its changelog.

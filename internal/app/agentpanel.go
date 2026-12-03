@@ -5,14 +5,14 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/aptecstudio/apcode/internal/activity"
-	"github.com/aptecstudio/apcode/internal/agent"
-	"github.com/aptecstudio/apcode/internal/editor"
-	"github.com/aptecstudio/apcode/internal/history"
-	"github.com/aptecstudio/apcode/internal/i18n"
-	"github.com/aptecstudio/apcode/internal/input"
-	"github.com/aptecstudio/apcode/internal/settings"
-	"github.com/aptecstudio/apcode/internal/ui"
+	"github.com/adrianptr/apcode/internal/activity"
+	"github.com/adrianptr/apcode/internal/agent"
+	"github.com/adrianptr/apcode/internal/editor"
+	"github.com/adrianptr/apcode/internal/history"
+	"github.com/adrianptr/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/input"
+	"github.com/adrianptr/apcode/internal/settings"
+	"github.com/adrianptr/apcode/internal/ui"
 )
 
 // agentStatus says what an agent is doing.

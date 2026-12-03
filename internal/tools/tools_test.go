@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aptecstudio/apcode/internal/settings"
+	"github.com/adrianptr/apcode/internal/settings"
 )
 
 // fakeHost answers the requests as the test says, and records what it was asked.

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aptecstudio/apcode/internal/input"
-	"github.com/aptecstudio/apcode/internal/state"
+	"github.com/adrianptr/apcode/internal/input"
+	"github.com/adrianptr/apcode/internal/state"
 )
 
 // repoHarness opens a project that is a repository with one commit and a

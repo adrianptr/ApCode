@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aptecstudio/apcode/internal/input"
+	"github.com/adrianptr/apcode/internal/input"
 )
 
 // fakePlatform feeds the terminal from a channel.

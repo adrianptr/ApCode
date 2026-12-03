@@ -112,7 +112,10 @@ and a reason. Do not contradict a recorded decision without asking the human.
 
 - `cmd/apcode/`: the program entry point.
 - `internal/`: all packages, not importable by other modules.
-- Module path: `github.com/aptecstudio/apcode` (lowercase).
+- Module path: `github.com/adrianptr/apcode` (lowercase).
+  (Until 2026-12-03 it was `github.com/aptecstudio/apcode`. It changed with
+  the links to the repository, by decision of the human, so that the module
+  path names the repository where the code is: `github.com/adrianptr/ApCode`.)
 
 ### 2026-11-30: git, versioning and releases
 
@@ -122,7 +125,7 @@ and a reason. Do not contradict a recorded decision without asking the human.
 - The version stays below `1.0.0` until the roadmap is complete. Version
   `1.0.0` is the first public release.
 - The version is injected at build time with
-  `-ldflags "-X github.com/aptecstudio/apcode/internal/version.Version=..."`.
+  `-ldflags "-X github.com/adrianptr/apcode/internal/version.Version=..."`.
   (Since 2026-12-03 it comes from the file `VERSION`; see "version 1.0.0-beta
   and the changelog".)
 - Releases are uploaded to GitHub Releases as archives for `linux`, `darwin`

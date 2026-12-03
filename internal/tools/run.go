@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/aptecstudio/apcode/internal/pty"
+	"github.com/adrianptr/apcode/internal/pty"
 )
 
 const (

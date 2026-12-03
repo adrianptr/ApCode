@@ -5,11 +5,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/aptecstudio/apcode/internal/editor"
-	"github.com/aptecstudio/apcode/internal/i18n"
-	"github.com/aptecstudio/apcode/internal/keymap"
-	"github.com/aptecstudio/apcode/internal/settings"
-	"github.com/aptecstudio/apcode/internal/theme"
+	"github.com/adrianptr/apcode/internal/editor"
+	"github.com/adrianptr/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/keymap"
+	"github.com/adrianptr/apcode/internal/settings"
+	"github.com/adrianptr/apcode/internal/theme"
 )
 
 // saveConfig writes the settings of the user, and reports a failure.

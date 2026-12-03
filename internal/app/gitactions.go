@@ -12,13 +12,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/aptecstudio/apcode/internal/editor"
-	"github.com/aptecstudio/apcode/internal/files"
-	"github.com/aptecstudio/apcode/internal/git"
-	"github.com/aptecstudio/apcode/internal/i18n"
-	"github.com/aptecstudio/apcode/internal/settings"
-	"github.com/aptecstudio/apcode/internal/syntax"
-	"github.com/aptecstudio/apcode/internal/ui"
+	"github.com/adrianptr/apcode/internal/editor"
+	"github.com/adrianptr/apcode/internal/files"
+	"github.com/adrianptr/apcode/internal/git"
+	"github.com/adrianptr/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/settings"
+	"github.com/adrianptr/apcode/internal/syntax"
+	"github.com/adrianptr/apcode/internal/ui"
 )
 
 // operationTimeout limits a change of the repository, which may run hooks.

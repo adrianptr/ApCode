@@ -5,9 +5,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/aptecstudio/apcode/internal/i18n"
-	"github.com/aptecstudio/apcode/internal/textfile"
-	"github.com/aptecstudio/apcode/internal/ui"
+	"github.com/adrianptr/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/textfile"
+	"github.com/adrianptr/apcode/internal/ui"
 )
 
 // save writes a document, asking what to do when something would be lost.

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/aptecstudio/apcode/internal/screen"
+	"github.com/adrianptr/apcode/internal/screen"
 )
 
 // The states of the parser of escape sequences.

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/aptecstudio/apcode/internal/input"
+	"github.com/adrianptr/apcode/internal/input"
 )
 
 // key parses a key for a test.

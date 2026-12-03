@@ -11,7 +11,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/aptecstudio/apcode/internal/textfile"
+	"github.com/adrianptr/apcode/internal/textfile"
 )
 
 // Draft is a copy of unsaved changes, kept to survive a sudden end of the

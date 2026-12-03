@@ -4,12 +4,12 @@ package version
 import (
 	"strings"
 
-	"github.com/aptecstudio/apcode"
+	"github.com/adrianptr/apcode"
 )
 
 // Version is the ApCode version. It comes from the file VERSION at the root of
 // the repository, unless it is set at build time with
-// -ldflags "-X github.com/aptecstudio/apcode/internal/version.Version=...".
+// -ldflags "-X github.com/adrianptr/apcode/internal/version.Version=...".
 var Version string
 
 func init() {

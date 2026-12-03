@@ -10,11 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aptecstudio/apcode/internal/agent"
-	"github.com/aptecstudio/apcode/internal/screen"
-	"github.com/aptecstudio/apcode/internal/settings"
-	"github.com/aptecstudio/apcode/internal/state"
-	"github.com/aptecstudio/apcode/internal/tools"
+	"github.com/adrianptr/apcode/internal/agent"
+	"github.com/adrianptr/apcode/internal/screen"
+	"github.com/adrianptr/apcode/internal/settings"
+	"github.com/adrianptr/apcode/internal/state"
+	"github.com/adrianptr/apcode/internal/tools"
 )
 
 // TestScreenshots draws the program in a few typical situations and writes each

@@ -8,11 +8,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/aptecstudio/apcode/internal/git"
-	"github.com/aptecstudio/apcode/internal/i18n"
-	"github.com/aptecstudio/apcode/internal/input"
-	"github.com/aptecstudio/apcode/internal/ui"
-	"github.com/aptecstudio/apcode/internal/width"
+	"github.com/adrianptr/apcode/internal/git"
+	"github.com/adrianptr/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/input"
+	"github.com/adrianptr/apcode/internal/ui"
+	"github.com/adrianptr/apcode/internal/width"
 )
 
 // node is a file or a folder of the tree. Folders are read only when they are

@@ -7,13 +7,13 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/aptecstudio/apcode/internal/activity"
-	"github.com/aptecstudio/apcode/internal/history"
-	"github.com/aptecstudio/apcode/internal/i18n"
-	"github.com/aptecstudio/apcode/internal/input"
-	"github.com/aptecstudio/apcode/internal/settings"
-	"github.com/aptecstudio/apcode/internal/state"
-	"github.com/aptecstudio/apcode/internal/ui"
+	"github.com/adrianptr/apcode/internal/activity"
+	"github.com/adrianptr/apcode/internal/history"
+	"github.com/adrianptr/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/input"
+	"github.com/adrianptr/apcode/internal/settings"
+	"github.com/adrianptr/apcode/internal/state"
+	"github.com/adrianptr/apcode/internal/ui"
 )
 
 // The sizes of the sections of a new project.

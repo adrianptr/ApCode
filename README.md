@@ -131,7 +131,7 @@ the Go project:
 ## Build and run
 
 ```sh
-git clone https://github.com/aptecstudio/ApCode.git
+git clone https://github.com/adrianptr/ApCode.git
 cd ApCode
 go build -o apcode ./cmd/apcode
 ./apcode
@@ -204,7 +204,7 @@ and the program includes it. The release archives must have the same version.
 A build can still set another one:
 
 ```sh
-go build -ldflags "-X github.com/aptecstudio/apcode/internal/version.Version=1.0.0-dev" -o apcode ./cmd/apcode
+go build -ldflags "-X github.com/adrianptr/apcode/internal/version.Version=1.0.0-dev" -o apcode ./cmd/apcode
 ```
 
 A new version changes `VERSION` and adds its entry at the top of the changelog
@@ -288,7 +288,7 @@ read or written back.
 ## Releases
 
 Prebuilt binaries for Windows, Linux and macOS, on `amd64` and `arm64`, are
-published on [GitHub Releases](https://github.com/aptecstudio/ApCode/releases)
+published on [GitHub Releases](https://github.com/adrianptr/ApCode/releases)
 with a `checksums.txt` file. Version `1.0.0` will be the first stable release,
 after the beta.
 

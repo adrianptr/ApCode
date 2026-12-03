@@ -25,8 +25,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/aptecstudio/apcode/internal/app"
-	"github.com/aptecstudio/apcode/internal/version"
+	"github.com/adrianptr/apcode/internal/app"
+	"github.com/adrianptr/apcode/internal/version"
 )
 
 const usage = `usage: go run ./cmd/devtool <command>
@@ -39,7 +39,7 @@ commands:
                      the version must be the one in the file VERSION
 `
 
-const versionVariable = "github.com/aptecstudio/apcode/internal/version.Version"
+const versionVariable = "github.com/adrianptr/apcode/internal/version.Version"
 
 // targets lists the systems of the releases.
 var targets = []struct{ os, arch string }{

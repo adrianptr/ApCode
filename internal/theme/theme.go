@@ -2,7 +2,7 @@
 // color: they take the style of a role from a theme.
 package theme
 
-import "github.com/aptecstudio/apcode/internal/screen"
+import "github.com/adrianptr/apcode/internal/screen"
 
 // The names of the built-in themes.
 const (

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aptecstudio/apcode/internal/secrets"
-	"github.com/aptecstudio/apcode/internal/settings"
+	"github.com/adrianptr/apcode/internal/secrets"
+	"github.com/adrianptr/apcode/internal/settings"
 )
 
 // memoryKeys is a key store of the tests.

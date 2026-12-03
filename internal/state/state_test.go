@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aptecstudio/apcode/internal/settings"
+	"github.com/adrianptr/apcode/internal/settings"
 )
 
 func TestSessionLocation(t *testing.T) {

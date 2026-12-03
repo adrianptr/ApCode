@@ -7,10 +7,10 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/aptecstudio/apcode/internal/agent"
-	"github.com/aptecstudio/apcode/internal/settings"
-	"github.com/aptecstudio/apcode/internal/tools"
-	"github.com/aptecstudio/apcode/internal/version"
+	"github.com/adrianptr/apcode/internal/agent"
+	"github.com/adrianptr/apcode/internal/settings"
+	"github.com/adrianptr/apcode/internal/tools"
+	"github.com/adrianptr/apcode/internal/version"
 )
 
 // fakeAgent is an agent that the test drives: it says nothing until it is told.

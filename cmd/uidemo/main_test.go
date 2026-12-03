@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aptecstudio/apcode/internal/keymap"
-	"github.com/aptecstudio/apcode/internal/screen"
+	"github.com/adrianptr/apcode/internal/keymap"
+	"github.com/adrianptr/apcode/internal/screen"
 )
 
 // TestDemo opens every window of the demo.

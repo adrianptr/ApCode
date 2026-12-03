@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aptecstudio/apcode/internal/llm"
-	"github.com/aptecstudio/apcode/internal/settings"
+	"github.com/adrianptr/apcode/internal/llm"
+	"github.com/adrianptr/apcode/internal/settings"
 )
 
 // TestAgentWithTheHTTPBackend runs a conversation through the real backend,

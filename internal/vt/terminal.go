@@ -6,8 +6,8 @@
 package vt
 
 import (
-	"github.com/aptecstudio/apcode/internal/screen"
-	"github.com/aptecstudio/apcode/internal/width"
+	"github.com/adrianptr/apcode/internal/screen"
+	"github.com/adrianptr/apcode/internal/width"
 )
 
 // Terminal is the screen of a terminal.

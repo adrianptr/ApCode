@@ -1,8 +1,8 @@
 package ui
 
 import (
-	"github.com/aptecstudio/apcode/internal/input"
-	"github.com/aptecstudio/apcode/internal/width"
+	"github.com/adrianptr/apcode/internal/input"
+	"github.com/adrianptr/apcode/internal/width"
 )
 
 // TabStrip is a row of tabs with one active.

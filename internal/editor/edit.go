@@ -6,7 +6,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/aptecstudio/apcode/internal/syntax"
+	"github.com/adrianptr/apcode/internal/syntax"
 )
 
 // maxUndo is the number of steps kept in the history.

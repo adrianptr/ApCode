@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/aptecstudio/apcode/internal/history"
-	"github.com/aptecstudio/apcode/internal/i18n"
-	"github.com/aptecstudio/apcode/internal/state"
-	"github.com/aptecstudio/apcode/internal/ui"
+	"github.com/adrianptr/apcode/internal/history"
+	"github.com/adrianptr/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/state"
+	"github.com/adrianptr/apcode/internal/ui"
 )
 
 // reopenConversation opens a saved conversation in a new panel, which starts

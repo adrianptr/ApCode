@@ -1,6 +1,6 @@
 package ui
 
-import "github.com/aptecstudio/apcode/internal/input"
+import "github.com/adrianptr/apcode/internal/input"
 
 // ScrollBar is a vertical bar, one column wide, that shows which part of a
 // content is visible and moves it with the mouse.

@@ -8,13 +8,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/aptecstudio/apcode/internal/editor"
-	"github.com/aptecstudio/apcode/internal/i18n"
-	"github.com/aptecstudio/apcode/internal/input"
-	"github.com/aptecstudio/apcode/internal/keymap"
-	"github.com/aptecstudio/apcode/internal/syntax"
-	"github.com/aptecstudio/apcode/internal/textfile"
-	"github.com/aptecstudio/apcode/internal/ui"
+	"github.com/adrianptr/apcode/internal/editor"
+	"github.com/adrianptr/apcode/internal/i18n"
+	"github.com/adrianptr/apcode/internal/input"
+	"github.com/adrianptr/apcode/internal/keymap"
+	"github.com/adrianptr/apcode/internal/syntax"
+	"github.com/adrianptr/apcode/internal/textfile"
+	"github.com/adrianptr/apcode/internal/ui"
 )
 
 // autoSaveDelay is how long a file must be left alone before it is saved
