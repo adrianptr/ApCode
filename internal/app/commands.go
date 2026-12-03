@@ -44,6 +44,7 @@ const (
 	cmdWrap         keymap.Command = "soft wrap"
 	cmdNextSection  keymap.Command = "next section"
 	cmdSettings     keymap.Command = "settings"
+	cmdNewAgent     keymap.Command = "new agent"
 
 	cmdCommit  keymap.Command = "commit"
 	cmdPush    keymap.Command = "push"
@@ -109,6 +110,7 @@ func (a *App) bind() {
 	u.Bind(cmdWrap, "soft wrap", false, a.toggleWrap, "alt+z")
 	u.Bind(cmdNextSection, "next section", false, inProject(a.nextSection), "f6")
 	u.Bind(cmdSettings, "settings", false, func() { a.settingsDialog(0) }, "f9")
+	u.Bind(cmdNewAgent, "new agent", false, a.newAgent, "f4")
 
 	// These are listed here, and read by the editor while it has the focus.
 	u.Keys.Add(editor.Undo, "undo", false, "ctrl+z")
@@ -172,7 +174,14 @@ func (a *App) nextSection(p *project) {
 		sections = append(sections, d.handler())
 	}
 	add(p.gitPane, p.git.files)
-	add(p.agentsPane, p.agentPanel)
+	if !p.agentsPane.Hidden {
+		if len(p.agents) == 0 {
+			sections = append(sections, p.agentPanel)
+		}
+		for _, g := range p.agents {
+			sections = append(sections, g.input)
+		}
+	}
 	if len(sections) > 0 {
 		focused := a.ui.Focused()
 		// Every widget of the git panel counts as the section.
@@ -284,6 +293,7 @@ func (a *App) newMenu() *ui.MenuBar {
 			}},
 			{Title: i18n.T("menu.project")}, // Filled by updateMenu.
 			{Title: i18n.T("menu.git"), Items: a.gitMenuItems()},
+			{Title: i18n.T("menu.agents")}, // Filled by updateMenu.
 			{Title: i18n.T("menu.settings"), Items: []ui.MenuItem{
 				{Label: i18n.T("settings.section.general"), Command: cmdSettings},
 				{Label: i18n.T("settings.section.editor"), Run: func() { a.settingsDialog(1) }},
@@ -302,6 +312,9 @@ func (a *App) newMenu() *ui.MenuBar {
 
 // projectMenu is the index of the project menu in the menu bar.
 const projectMenu = 3
+
+// agentsMenu is the index of the agents menu in the menu bar.
+const agentsMenu = 5
 
 // updateMenu lists the open projects in the project menu.
 func (a *App) updateMenu() {
@@ -327,6 +340,7 @@ func (a *App) updateMenu() {
 		items = append(items, ui.MenuItem{Label: mark + p.name, Run: func() { a.activate(i) }})
 	}
 	a.menu.Menus[projectMenu].Items = items
+	a.menu.Menus[agentsMenu].Items = a.agentItems()
 }
 
 // help lists the shortcuts.

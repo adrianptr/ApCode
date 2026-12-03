@@ -184,7 +184,7 @@ func TestItalianPack(t *testing.T) {
 		// the status of the bar, which are lower case in every language.
 		first, _ := utf8.DecodeRuneInString(text)
 		lowerOK := strings.HasPrefix(key, "hint.") || strings.HasPrefix(key, "status.") ||
-			strings.HasPrefix(key, "operation.") || strings.HasPrefix(key, "term.") ||
+			strings.HasPrefix(key, "operation.") || strings.HasPrefix(key, "agents.status.") || strings.HasPrefix(key, "term.") ||
 			strings.HasPrefix(key, "files.") || key == "tab.deleted" || key == "tree.unreadable" ||
 			key == "git.too_large" || key == "git.detached" || key == "commit.template" ||
 			strings.HasPrefix(text, "%") || strings.HasPrefix(text, "\n") || strings.HasPrefix(text, "(")

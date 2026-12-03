@@ -196,6 +196,7 @@ func (a *App) applySettings(p *project, g settings.Global, proj settings.Project
 	}
 	a.applyEditorOptions()
 	a.applyGitOptions()
+	a.updateMenu()
 	return nil
 }
 

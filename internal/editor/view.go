@@ -502,6 +502,9 @@ func (e *Editor) Handle(ev input.Event) bool {
 }
 
 func (e *Editor) handleKey(k input.Key) bool {
+	if e.Before != nil && e.Before(k) {
+		return true
+	}
 	if e.Lookup != nil {
 		if cmd, ok := e.Lookup(k); ok && e.Run(cmd) {
 			return true

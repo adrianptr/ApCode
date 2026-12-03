@@ -1,0 +1,359 @@
+package app
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/aptecstudio/apcode/internal/agent"
+	"github.com/aptecstudio/apcode/internal/editor"
+	"github.com/aptecstudio/apcode/internal/i18n"
+	"github.com/aptecstudio/apcode/internal/input"
+	"github.com/aptecstudio/apcode/internal/settings"
+	"github.com/aptecstudio/apcode/internal/ui"
+)
+
+// agentStatus says what an agent is doing.
+type agentStatus int
+
+const (
+	agentReady   agentStatus = iota // Waiting for a message.
+	agentWorking                    // Answering.
+	agentStopped                    // Not running.
+)
+
+// agentPanel is the panel of one agent: its conversation, and the box where
+// the user writes the next message. The agent runs in the background, and tells
+// what it does with events.
+type agentPanel struct {
+	p       *project
+	profile settings.Profile
+	agent   agent.Agent // Nil when the agent could not start or has stopped.
+	conv    agent.Conversation
+	input   *editor.Editor
+	view    *transcript
+	status  agentStatus
+	turn    int  // The number of the last message sent.
+	closing bool // Whether the panel is being closed, so that the end of the agent is expected.
+	height  int  // The rows of the conversation, as last drawn.
+}
+
+func (a *App) newAgentPanel(p *project, profile settings.Profile) *agentPanel {
+	g := &agentPanel{p: p, profile: profile, input: a.newTextBox()}
+	g.view = &transcript{g: g}
+	g.input.Keys = []ui.Hint{{Key: "enter", Text: "send"}, {Key: "alt+enter", Text: "new line"}}
+	g.input.Submit = func(bool) { g.send() }
+	// The panel takes the keys that scroll, cancel and close before the box.
+	g.input.Before = g.HandleKey
+	return g
+}
+
+// start runs the agent of the profile. When it cannot, the panel says why, and
+// the agent can be started again with Restart.
+func (g *agentPanel) start() {
+	ag, err := agent.New(g.profile)
+	if err != nil {
+		g.agent, g.status = nil, agentStopped
+		g.conv.Add(agent.Note, err.Error())
+		return
+	}
+	g.agent, g.status = ag, agentReady
+	g.pump(ag)
+}
+
+// pump hands the events of an agent to the interface. The tests have no loop
+// to post to, so there the events are taken when the panel is drawn.
+func (g *agentPanel) pump(ag agent.Agent) {
+	a := g.p.app
+	if a.inline {
+		return
+	}
+	go func() {
+		for ev := range ag.Events() {
+			a.ui.Post(func() {
+				if g.agent == ag {
+					g.handle(ev)
+				}
+			})
+		}
+		a.ui.Post(func() {
+			if g.agent == ag {
+				g.ended()
+			}
+		})
+	}()
+}
+
+// drain takes the events that are waiting, when there is no loop to post them.
+func (g *agentPanel) drain() {
+	if !g.p.app.inline {
+		return
+	}
+	for g.agent != nil {
+		select {
+		case ev, ok := <-g.agent.Events():
+			if !ok {
+				g.ended()
+				return
+			}
+			g.handle(ev)
+		default:
+			return
+		}
+	}
+}
+
+// handle shows an event of the agent. The events of a turn that was cancelled
+// arrive late, and are left out.
+func (g *agentPanel) handle(ev agent.Event) {
+	if ev.Kind != agent.Info && ev.Turn != g.turn {
+		return
+	}
+	switch ev.Kind {
+	case agent.Text:
+		g.conv.Append(ev.Text)
+	case agent.Done:
+		g.conv.Close()
+		g.status = agentReady
+	case agent.Error:
+		text := ev.Text
+		if ev.Err != nil {
+			text = ev.Err.Error()
+		}
+		g.conv.Add(agent.Note, text)
+		g.status = agentReady
+	case agent.Info:
+		g.conv.Add(agent.Note, ev.Text)
+	}
+}
+
+// ended handles an agent that stopped by itself.
+func (g *agentPanel) ended() {
+	if g.closing || g.status == agentStopped {
+		return
+	}
+	g.agent, g.status = nil, agentStopped
+	g.conv.Add(agent.Note, i18n.T("agents.stopped_note"))
+}
+
+// send gives the message in the box to the agent.
+func (g *agentPanel) send() {
+	text := strings.TrimSpace(g.input.Text())
+	switch {
+	case text == "":
+		return
+	case g.agent == nil:
+		g.conv.Add(agent.Note, i18n.T("agents.not_running"))
+		return
+	case g.status == agentWorking:
+		g.conv.Add(agent.Note, i18n.T("agents.busy"))
+		return
+	}
+	g.turn++
+	g.conv.Add(agent.User, text)
+	if err := g.agent.Send(g.turn, text); err != nil {
+		g.conv.Add(agent.Note, err.Error())
+		return
+	}
+	g.input.Reset("")
+	g.status = agentWorking
+	g.view.scroll = 0
+}
+
+// cancel stops the answer in progress. What the agent still sends for it is
+// left out.
+func (g *agentPanel) cancel() {
+	if g.agent == nil || g.status != agentWorking {
+		return
+	}
+	g.agent.Cancel()
+	g.turn++
+	g.conv.Close()
+	g.conv.Add(agent.Note, i18n.T("agents.cancelled"))
+	g.status = agentReady
+}
+
+// stop ends the agent.
+func (g *agentPanel) stop() {
+	g.closing = true
+	if g.agent != nil {
+		g.agent.Stop()
+	}
+	g.agent = nil
+}
+
+// restart stops the agent and starts it again, keeping the conversation.
+func (g *agentPanel) restart() {
+	g.stop()
+	g.closing = false
+	g.turn++
+	g.conv.Close()
+	g.start()
+	if g.agent != nil {
+		g.conv.Add(agent.Note, i18n.T("agents.restarted"))
+	}
+}
+
+// statusWord names what the agent is doing.
+func (g *agentPanel) statusWord() string {
+	switch g.status {
+	case agentWorking:
+		return i18n.T("agents.status.working")
+	case agentStopped:
+		return i18n.T("agents.status.stopped")
+	}
+	return i18n.T("agents.status.ready")
+}
+
+// title is the title of the frame of the panel.
+func (g *agentPanel) title() string {
+	return fmt.Sprintf("%s (%s)", g.profile.Name, g.statusWord())
+}
+
+// Draw shows the conversation above the box of the message.
+func (g *agentPanel) Draw(c ui.Canvas) {
+	g.drain()
+	w, h := c.Size()
+	if h < 3 || w < 4 {
+		return
+	}
+	rows := min(3, h-2)
+	view := h - rows - 1
+	g.height = view
+	c = c.WithScope(g)
+	g.view.Draw(c.Sub(ui.Rect{W: w, H: view}))
+	c.Text(0, view, strings.Repeat("─", w), c.Theme().Dim)
+	g.input.Placeholder = i18n.T("agents.message")
+	g.input.Draw(c.Sub(ui.Rect{Y: view + 1, W: w, H: rows}))
+	if c.Focused(g.input) {
+		g.p.lastAgent = g
+	}
+}
+
+// HandleKey cancels with escape, closes with ctrl+w, and scrolls the
+// conversation with the page keys, and with the arrows while the box is empty.
+func (g *agentPanel) HandleKey(k input.Key) bool {
+	switch {
+	case k == input.Key{Code: input.KeyEscape}:
+		if g.status != agentWorking {
+			return false
+		}
+		g.cancel()
+	case k == input.Key{Code: input.KeyRune, Rune: 'w', Mod: input.Ctrl}:
+		g.p.app.closeAgent(g.p, g)
+	case k.Mod == 0 && k.Code == input.KeyPageUp:
+		g.view.scrollBy(max(g.height-1, 1))
+	case k.Mod == 0 && k.Code == input.KeyPageDown:
+		g.view.scrollBy(-max(g.height-1, 1))
+	case k.Mod == 0 && k.Code == input.KeyUp && g.input.Text() == "":
+		g.view.scrollBy(1)
+	case k.Mod == 0 && k.Code == input.KeyDown && g.input.Text() == "":
+		g.view.scrollBy(-1)
+	default:
+		return false
+	}
+	return true
+}
+
+// Hints describes the keys of the panel.
+func (g *agentPanel) Hints() []ui.Hint {
+	return []ui.Hint{{Key: "esc", Text: "cancel"}, {Key: "ctrl+w", Text: "close"}, {Key: "pgup/pgdn", Text: "scroll"}}
+}
+
+// transcript shows the messages of a conversation, wrapped to its width, with
+// the newest at the bottom.
+type transcript struct {
+	g      *agentPanel
+	scroll int // The rows between the bottom of the conversation and what is shown.
+
+	lines    []transcriptLine
+	width    int
+	revision int
+	name     string
+}
+
+type lineKind int
+
+const (
+	labelLine lineKind = iota
+	textLine
+	noteLine
+)
+
+type transcriptLine struct {
+	text string
+	kind lineKind
+}
+
+// layout wraps the conversation to a width, and keeps the result until the
+// conversation or the width changes.
+func (t *transcript) layout(width int) []transcriptLine {
+	conv := &t.g.conv
+	if t.lines != nil && t.width == width && t.revision == conv.Revision() && t.name == t.g.profile.Name {
+		return t.lines
+	}
+	t.lines = t.lines[:0]
+	for i, m := range conv.Messages() {
+		if i > 0 {
+			t.lines = append(t.lines, transcriptLine{})
+		}
+		kind, label := textLine, t.g.profile.Name
+		switch m.Role {
+		case agent.User:
+			label = i18n.T("agents.you")
+		case agent.Note:
+			kind, label = noteLine, i18n.T("agents.note")
+		}
+		t.lines = append(t.lines, transcriptLine{label, labelLine})
+		for _, line := range ui.Wrap(m.Text, max(width-2, 1)) {
+			t.lines = append(t.lines, transcriptLine{"  " + line, kind})
+		}
+	}
+	if t.lines == nil {
+		t.lines = []transcriptLine{}
+	}
+	t.width, t.revision, t.name = width, conv.Revision(), t.g.profile.Name
+	return t.lines
+}
+
+// scrollBy moves the view up by a number of rows, or down when it is negative.
+func (t *transcript) scrollBy(rows int) {
+	t.scroll = max(t.scroll+rows, 0)
+}
+
+// Draw shows the rows at the bottom, or those that were scrolled to.
+func (t *transcript) Draw(c ui.Canvas) {
+	c.Clickable(t)
+	w, h := c.Size()
+	lines := t.layout(w)
+	t.scroll = min(t.scroll, max(len(lines)-h, 0))
+	first := max(len(lines)-h-t.scroll, 0)
+	th := c.Theme()
+	for y := 0; y < h && first+y < len(lines); y++ {
+		line := lines[first+y]
+		style := c.Base()
+		switch line.kind {
+		case labelLine:
+			style = th.Bright
+		case noteLine:
+			style = th.Dim
+		}
+		c.Text(0, y, line.text, style)
+	}
+}
+
+// Handle scrolls with the wheel of the mouse.
+func (t *transcript) Handle(ev input.Event) bool {
+	m, ok := ev.(input.Mouse)
+	if !ok {
+		return false
+	}
+	switch m.Button {
+	case input.WheelUp:
+		t.scrollBy(3)
+	case input.WheelDown:
+		t.scrollBy(-3)
+	default:
+		return false
+	}
+	return true
+}

@@ -1,0 +1,88 @@
+// Package agent is what the interface knows about an agent: the interface that
+// every backend implements, the events that it sends, the conversation that it
+// holds, and the registry of the backends. A backend that is not registered
+// cannot be started.
+package agent
+
+import (
+	"errors"
+	"sync"
+
+	"github.com/aptecstudio/apcode/internal/i18n"
+	"github.com/aptecstudio/apcode/internal/settings"
+)
+
+// Kind says what an event is.
+type Kind int
+
+// The kinds of events.
+const (
+	// Text is a piece of the answer, to add to the end of the one being written.
+	Text Kind = iota
+	// Done tells that the answer is complete.
+	Done
+	// Error tells that the answer failed. Err and Text describe the failure.
+	Error
+	// Info is a note for the conversation that does not belong to an answer.
+	Info
+)
+
+// Event is what an agent tells the interface. The events of a turn carry its
+// number, so that the late ones of a cancelled turn are left out.
+type Event struct {
+	Turn int
+	Kind Kind
+	Text string
+	Err  error
+}
+
+// Agent is a running agent. The methods can be called from the goroutine of
+// the interface, and must not block.
+type Agent interface {
+	// Send starts a turn with the message of the user. The events of the turn
+	// carry its number. It fails if the agent is answering or has stopped.
+	Send(turn int, text string) error
+	// Cancel stops the turn in progress, if any.
+	Cancel()
+	// Stop ends the agent. Its events end, and the channel is closed.
+	Stop()
+	// Events is the channel of the events, from every turn.
+	Events() <-chan Event
+}
+
+// Factory starts an agent from a profile.
+type Factory func(profile settings.Profile) (Agent, error)
+
+var (
+	mu        sync.Mutex
+	factories = make(map[string]Factory)
+)
+
+// Register makes a backend available, and returns a function that puts back
+// what was there before, for the tests.
+func Register(backend string, f Factory) (restore func()) {
+	mu.Lock()
+	defer mu.Unlock()
+	previous, had := factories[backend]
+	factories[backend] = f
+	return func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if had {
+			factories[backend] = previous
+		} else {
+			delete(factories, backend)
+		}
+	}
+}
+
+// New starts an agent from a profile, with the backend that it names.
+func New(profile settings.Profile) (Agent, error) {
+	mu.Lock()
+	f := factories[profile.Backend]
+	mu.Unlock()
+	if f == nil {
+		return nil, errors.New(i18n.T("agent.backend_unavailable", profile.Backend))
+	}
+	return f(profile)
+}

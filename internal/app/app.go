@@ -141,6 +141,10 @@ func (a *App) Run() error {
 		return err
 	}
 	a.pending.Wait()
+	// The agents end with the program.
+	for _, p := range a.projects {
+		p.stopAgents()
+	}
 	// When the program is asked to terminate there is no time to ask, but
 	// automatic saving still applies.
 	a.autoSave(0)
@@ -290,6 +294,7 @@ func (a *App) removeProject(p *project) {
 		a.report(err)
 		return
 	}
+	p.stopAgents()
 	a.projects = slices.Delete(a.projects, i, i+1)
 	a.activate(min(i, len(a.projects)-1))
 }

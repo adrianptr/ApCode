@@ -641,6 +641,43 @@ a line says that it is the agent's proposal.
   first if it is working. At exit every agent is stopped. A new agent is made
   from a profile, with an entry of the menu and a key (agent's proposal).
 
+### 2026-12-03: agent panels and lifecycle (phase 7, block 1)
+
+Phase 7 is done in blocks. The order is: 1 panels and lifecycle, 2 integrated
+terminal, 3 tools, permissions and edits, 4 HTTP backends, 5 the `process`
+backend with the Agent Client Protocol, 6 history and the session. After each
+block the tests, the documents and a local commit are done, and the human is
+told before the next block. The push is asked at the end of the phase. The
+human can be addressed with `tu`.
+
+- `internal/agent` holds the `Agent` interface (`Send`, `Cancel`, `Stop`,
+  `Events`), the events (`Text`, `Done`, `Error`, `Info`), the conversation and
+  the registry of backends. A backend is started from a profile with
+  `agent.New`; one that is not registered gives an error that the panel shows.
+  Until blocks 4 and 5, `http` and `process` are not registered, so a panel for
+  them opens stopped, with the reason. The tests register a fake one.
+- Every event carries the number of its turn. Cancelling or restarting starts
+  a new turn number, and the late events of the old one are left out.
+- A panel has the conversation above a box of three rows. Enter sends, and
+  alt+enter goes to a new line. Escape cancels the answer in progress, and
+  does nothing otherwise. ctrl+w closes the agent when its box has the focus,
+  asking first if it is answering. The page keys scroll the conversation, the
+  arrows do it while the box is empty, and so does the wheel of the mouse. The
+  panel gets these keys before the editor of the box (`Editor.Before`).
+- The panels of a project are side by side in the agents section, one frame
+  each, titled with the profile and the state (`ready`, `answering` or
+  `stopped`). With none, the section says that `f4` starts one.
+- The menu Agents (after Git) has `New Agent: <profile>` for each profile (or
+  `New Agent...` which opens the settings when there are none), then Cancel
+  Response, Restart and Close Agent, which act on the agent that has the
+  focus, or else the last one that had it. `f4` starts an agent from the
+  default profile, or the only one, or lists the profiles to choose from.
+  Restart keeps the conversation.
+- Closing a project stops its agents, and so does leaving the program. `f6`
+  visits every panel. The agents are not yet remembered in the session.
+- Reason: decisions of the human for the menu and the keys; the rest is the
+  agent's choice.
+
 ## Conventions
 
 - Repository content is in English. Conversations follow the human's

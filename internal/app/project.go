@@ -35,7 +35,9 @@ type project struct {
 	config settings.Project // The settings of the project, which change the editor.
 
 	git        *gitPanel
-	agentPanel *placeholder
+	agentPanel *placeholder // Stands for the agents when there is none.
+	agents     []*agentPanel
+	lastAgent  *agentPanel // The agent that had the focus last.
 
 	explorer, editor, gitPane, agentsPane *ui.Pane
 	columns, rows                         *ui.Split
@@ -57,7 +59,7 @@ func newProject(a *App, root string) *project {
 	p.editor = &ui.Pane{Widget: &ui.Frame{Body: &editorArea{p}}, Min: 20}
 	p.gitPane = &ui.Pane{Widget: &ui.Frame{Body: p.git}, Size: gitWidth, Min: 16}
 	p.columns = &ui.Split{Gap: 1, Panes: []*ui.Pane{p.explorer, p.editor, p.gitPane}}
-	p.agentsPane = &ui.Pane{Widget: &ui.Frame{Body: p.agentPanel}, Size: agentsHeight, Min: 4}
+	p.agentsPane = &ui.Pane{Widget: &agentsArea{p}, Size: agentsHeight, Min: 4}
 	p.rows = &ui.Split{Vertical: true, Panes: []*ui.Pane{{Widget: p.columns, Min: 6}, p.agentsPane}}
 	p.translate()
 	return p
@@ -70,8 +72,6 @@ func (p *project) translate() {
 	frame(p.explorer).Title = i18n.T("pane.explorer")
 	frame(p.editor).Title = i18n.T("pane.editor")
 	frame(p.gitPane).Title = i18n.T("pane.git")
-	frame(p.agentsPane).Title = i18n.T("pane.agents")
-	p.agentPanel.text = i18n.T("project.agents_unavailable")
 	p.git.translate()
 	p.find.translate()
 }
