@@ -730,6 +730,29 @@ Decisions of the human, taken before the block starts.
   `darwin`, `darwin/arm64` and `freebsd`. The Linux tests use a real shell.
   The program was also run end to end in a pseudo terminal on Linux.
 
+### Agent tools, permissions and edits (decided 2026-12-03)
+
+- Tool set: read a file, list a folder, search text, propose an edit (with a
+  diff), create and delete a file, run a command, open a file in the editor,
+  ask the user a multiple-choice question, and read-only git tools (status,
+  diff, log) built on the existing git code. The tools live in their own
+  package and are independent of the backends.
+- Reach: the project folder, with paths resolved through symbolic links. A
+  path outside the project is allowed only after an explicit confirmation of
+  the user (or an explicit consent given in the settings). `.git` and
+  `.apcode` are read only for the agents.
+- Edits: a dialog shows the colored diff with Apply and Reject; nothing is
+  written before Apply. A file that is open with unsaved changes is warned
+  about.
+- Commands: the command and its streamed output appear as a block in the
+  conversation, after an approval. It runs as a process with a pseudo
+  terminal and no panel; a key opens it in a real terminal. This replaces the
+  earlier idea of running agent commands in the integrated terminal panel.
+  The approval offers Allow Once, Allow for This Session (for the command or
+  its prefix) and Deny; permanent rules stay in the three-state permissions
+  of the settings. The environment variables of the agent keys are not passed
+  to the commands.
+
 ## Conventions
 
 - Repository content is in English. Conversations follow the human's
@@ -746,5 +769,5 @@ Decisions of the human, taken before the block starts.
   the integrated terminal.
 - Which command line agents are tried first with the Agent Client Protocol,
   and how ApCode finds them (the `command` of the profile, as now).
-- The details of the tool set that ApCode gives to the agents of the `http`
-  backend, and of the limits that apply to each tool.
+- The limits of each tool (sizes, time, number of results) are to be fixed
+  while building the tools.
