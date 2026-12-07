@@ -64,11 +64,9 @@ type Session struct {
 	TerminalsHeight int `json:"terminals_height,omitempty"`
 }
 
-// AgentRef names an agent panel of a session: its profile, and the
-// conversation that it holds, which is empty while it has no message.
+// AgentRef is an agent of a session.
 type AgentRef struct {
-	Profile      string `json:"profile"`
-	Conversation string `json:"conversation,omitempty"`
+	Tool string `json:"tool"` // The name of the agent in the menu.
 }
 
 // Store reads and writes the state. Dir is the configuration folder of ApCode

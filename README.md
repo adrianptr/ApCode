@@ -15,38 +15,55 @@ you, inside a text user interface. It runs in any terminal emulator and in
 native consoles on Windows, Linux and macOS, as a single binary with almost no
 dependencies.
 
-All the phases of the [roadmap](ROADMAP.md) are built: the workspace, the code
-editor, the git panel, the terminals, and agents that work in the project and
-coordinate with each other. It is being tried on real machines and with real
-agents: the current version is `1.0.0-beta`, and what changed in each version
-is in the [changelog](CHANGELOG.md), also shown in Help, About. The
-[user guide](docs/USER_GUIDE.md) is also the
-help of the program (`f1`). Unsaved changes are kept as drafts and offered
-again after a sudden end of the program.
+The agents are the official command line programs of their makers (Claude
+Code, Codex, Gemini CLI, GitHub Copilot CLI and OpenCode, or any command of
+yours), each running in a terminal inside ApCode. They keep their own login,
+permissions, changes review and history. ApCode adds a way for them to talk to
+each other.
+
+The current version is `1.0.0-beta`, and what changed in each version is in the
+[changelog](CHANGELOG.md), also shown in Help, About. The
+[user guide](docs/USER_GUIDE.md) is also the help of the program (`f1`).
+Unsaved changes are kept as drafts and offered again after a sudden end of the
+program.
 
 ## Testing status
 
-Version 1.0.0 is not released yet: the beta (`1.0.0-beta`) is being
-tried by hand, on top of the automated tests that cover the core packages. What
-has been run and what has not:
+Version 1.0.0 is not released yet. What has been run and what has not:
 
-- Run on Linux: the whole test suite (also with the race detector), the
-  benchmarks on a project of 50000 files and a file of 500000 lines, and a
-  start of the program in a pseudo terminal.
-- Being tried now, with real agents: Claude through the Anthropic Messages API
-  (an `http` profile) and through the Agent Client Protocol adapter
-  `claude-agent-acp` (a `process` profile). This covers the keys, the login,
-  the permissions, the diff review, the terminal, the hand over of tasks and
-  the history. Slash commands such as `/compact` are sent to an agent of the
-  process kind as plain text, and whether the adapter handles them is part of
-  the test; an `http` agent has no such commands.
-- Not run yet on real machines: Windows (ConPTY, `cmd.exe`, Credential
-  Manager) and macOS (pseudo terminal, Keychain). That code is built and
+- Run on Linux: the whole test suite, and the exchange of messages between two
+  stand-in programs that use the MCP server and the hooks as ApCode gives them.
+- Not run yet with the real command line agents. How each one takes the MCP
+  server, signals the end of a turn and resumes a conversation comes from its
+  documentation, and may need changes when tried.
+- Not run yet on real machines: Windows and macOS. That code is built and
   checked for every release system, but never executed there.
-- Agents of other makers than Anthropic, with an OpenAI compatible service or
-  another ACP program, are not tried yet.
 
 Reports of what works or fails on your system are welcome.
+
+## Talking between agents
+
+ApCode gives each of the five programs an MCP server for the current run only,
+without changing your settings or the files of the project. With it an agent
+can list the others of the project, send them a message, and read or replace
+the shared notes in `.apcode/context.md`.
+
+A message is typed in the terminal of the receiving agent, followed by enter.
+Because that enter could answer a question of the program, ApCode types by
+itself only after the agent signalled the end of its turn. Otherwise a window
+asks you first.
+
+| Agent | Signals the end of a turn | A message is delivered |
+| --- | --- | --- |
+| Claude Code | Yes, with hooks | By itself |
+| Codex | Yes, with `notify`, which replaces yours for the run | By itself |
+| Gemini CLI | Yes, with hooks, unless your system has its own Gemini settings | By itself |
+| GitHub Copilot CLI | No | After you confirm |
+| OpenCode | No | After you confirm |
+
+The tools that list agents, send messages and read the notes are allowed in
+advance for Claude Code, Codex and Copilot CLI. Writing the notes always follows
+the permissions of the program.
 
 ## Screenshots
 
@@ -56,31 +73,25 @@ These are captures of the running program, drawn by the test
 scripted, so the conversations show how the program looks and not what a
 particular model would answer.
 
-The main screen: the project bar at the top, the folder tree on the left, the
-code editor with tabs in the center, and the git panel on the right, with the
-menu of the operations, the branch, the changes, the untracked files, the
-branches and the history. At the bottom, two agents side by side (the first has finished a task
-and shows the tools it used, the second is working on a task handed over by the
-first), and below them a terminal that uses the whole width. The status bar
-lists the main shortcuts.
-
-![Main screen, blue theme](docs/screenshots/main-blue.png)
-
-The same screen with the black theme. Themes are switched at runtime.
+The main screen, with the black theme: the project bar at the top, the folder
+tree on the left, the code editor with tabs in the center, and the git panel on
+the right. At the bottom, two agents side by side, and below them a terminal
+that uses the whole width. The status bar lists the main shortcuts.
 
 ![Main screen, black theme](docs/screenshots/main-black.png)
 
-A change that an agent proposes, shown as a difference to apply or reject. A
-file is written only after Apply.
+The same screen with the blue theme. Themes are switched at runtime.
 
-![Review of a change](docs/screenshots/review.png)
+![Main screen, blue theme](docs/screenshots/main-blue.png)
 
-The profile of an agent, in the settings: its backend and protocol, the model,
-the name of the variable that holds the key (the key itself is never kept in a
-file), the system prompt, what the agent may do, what it does when its usage
-limit is reached, and its limits.
+A message from one agent to another that waits for you to deliver it.
 
-![Profile of an agent](docs/screenshots/settings.png)
+![Message between agents](docs/screenshots/message.png)
+
+The agents in the settings: the five known programs, and the commands that you
+add.
+
+![Agents in the settings](docs/screenshots/settings.png)
 
 ## Features
 
@@ -92,25 +103,22 @@ What it does:
   changes, untracked files, diff, commit, push, pull, branches and history
 - Code editor with tabs, undo and redo, search and replace, syntax
   highlighting
-- One or more AI agents in panels side by side, each with its own profile and
-  permissions
-- Agents that ask questions through interactive polls, and propose edits
-  that you review as a diff before they are applied
-- A settings screen for the editor, the appearance, the keybindings and the
-  agents
-- Blue and black themes, switchable at runtime
+- Official command line agents in panels side by side, from one to many, with
+  a real terminal emulator
+- Agents of a project that send messages to each other and share notes
+- Agents started again with the project, resuming their last conversation
+- A settings screen for the editor, the appearance, the keybindings, git, the
+  terminal and the agents
+- Black and blue themes, switchable at runtime
 - Every section of the screen can be hidden
 - Keyboard and mouse support
-- Coordination of agents: notes shared by all of them, detection of conflicts on files, tasks handed over with the approval of the user, and a log of the activity
-- Conversations kept for each project and agents reopened with the session, with a History window
-- Keys for the agents from an environment variable, the key store of the system or a window that asks (never written in a file)
-- Tools for the agents, with permissions of deny, ask or allow: read and search files, edits shown as a diff to apply or reject, commands that wait for approval, git, and questions to the user
-- Integrated terminal panels in a full-width row below the agents, with a real terminal emulator
+- Integrated terminal panels in a full-width row below the agents
 - Interface in English, with language packs: Italian is the first one
 
 ## Requirements
 
 - [Go](https://go.dev/dl/) 1.26 or later
+- The command line agents that you want to use, installed and logged in
 - Git, also used at runtime by the git panel (optional: without it, the rest
   of ApCode works normally)
 - Windows, Linux or macOS, with any terminal emulator or the native console
@@ -235,14 +243,12 @@ English.
 The settings of the user are in `config.json` inside the configuration folder
 of ApCode (`os.UserConfigDir()/apcode/`), and those of a project in
 `.apcode/config.json` inside it. Press `f9` to change them in the settings
-window, with the sections General, Editor, Appearance, Keybindings, Git and
-Agents. A project can only change the options of the editor.
+window, with the sections General, Editor, Appearance, Keybindings, Git,
+Terminal and Agents. A project can only change the options of the editor.
 
 A value that is not valid is replaced by the usual one when the file is read,
-and ApCode says which one it was. Keys, passwords and tokens are never kept in
-the settings: an agent profile names the environment variable that holds its
-key (`credentials_env`), and a key written in the file is reported and never
-read or written back.
+and ApCode says which one it was. ApCode holds no key or password: each command
+line agent takes care of its own login.
 
 ## Project layout
 
@@ -261,13 +267,10 @@ read or written back.
 | `internal/width` | Cell width of Unicode characters |
 | `internal/vt` | Terminal emulator: escape sequences, screen grid and keys |
 | `internal/pty` | Programs in a pseudo terminal: Linux, macOS and ConPTY on Windows |
-| `internal/agent` | The agent interface, its events and conversations |
-| `internal/activity` | The log of what the agents of a project did |
-| `internal/history` | Saved conversations of the agents, in the folder of the user |
-| `internal/acp` | The process backend: command line agents with the Agent Client Protocol over stdio |
-| `internal/llm` | The HTTP backends: Anthropic Messages and OpenAI compatible Chat Completions, with streaming and tools |
-| `internal/secrets` | Keys of the agents: the key store of the system, with a copy in memory for the session |
-| `internal/tools` | The tools of the agents: files, search, edits, commands, git, polls |
+| `internal/cli` | The known command line agents: how each one is started |
+| `internal/mcp` | The MCP server that lets the agents talk |
+| `internal/bridge` | The local socket between ApCode and the programs of the agents |
+| `internal/notes` | The notes of a project, shared by the agents |
 | `internal/i18n` | Texts of the interface, languages and language packs |
 | `internal/app` | Main screen, projects, folder tree and open files |
 | `internal/editor` | The code editor widget |
@@ -276,7 +279,7 @@ read or written back.
 | `internal/syntax` | Syntax highlighting |
 | `internal/files` | Create, rename, move, delete and trash |
 | `internal/git` | Repository state and changes, through the git executable |
-| `internal/settings` | The configuration model: user and project settings, agent profiles |
+| `internal/settings` | The configuration model: user and project settings |
 | `internal/state` | Reading and writing settings, sessions, drafts and the trash |
 | `internal/ui` | Widgets, layout, menus, dialogs and polls |
 | `internal/theme` | The built-in themes, by color role |

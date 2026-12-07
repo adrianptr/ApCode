@@ -1,14 +1,13 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 
-	"github.com/adrianptr/apcode/internal/activity"
-	"github.com/adrianptr/apcode/internal/history"
 	"github.com/adrianptr/apcode/internal/i18n"
 	"github.com/adrianptr/apcode/internal/input"
 	"github.com/adrianptr/apcode/internal/settings"
@@ -35,17 +34,15 @@ type project struct {
 	docs []*document // One for each tab.
 	find *finder
 
-	config  settings.Project // The settings of the project, which change the editor.
-	history history.Folder   // The saved conversations of its agents.
-	log     *activity.Log    // What its agents did.
+	config settings.Project // The settings of the project, which change the editor.
 
 	git          *gitPanel
-	agentPanel   *placeholder // Stands for the agents when there is none.
-	agents       []*agentPanel
-	panels       []bottomPanel // Every panel of the bottom row, in the order they were opened.
+	placeholder  *placeholder // Stands for the agents when there is none.
+	agents       []*terminalPanel
+	panels       []*terminalPanel // Every panel of the bottom area, in the order they were opened.
 	terminals    []*terminalPanel
 	lastTerminal *terminalPanel // The terminal that had the focus last.
-	lastAgent    *agentPanel    // The agent that had the focus last.
+	lastAgent    *terminalPanel // The agent that had the focus last.
 
 	hideBottom bool // Whether the user hid the agents and the terminals.
 
@@ -55,14 +52,12 @@ type project struct {
 
 func newProject(a *App, root string) *project {
 	p := &project{
-		app:        a,
-		root:       root,
-		name:       filepath.Base(root),
-		tabs:       &ui.TabStrip{},
-		agentPanel: &placeholder{},
+		app:         a,
+		root:        root,
+		name:        filepath.Base(root),
+		tabs:        &ui.TabStrip{},
+		placeholder: &placeholder{},
 	}
-	p.history = history.Open(a.store.Dir, root)
-	p.log = activity.Open(a.store.Dir, root)
 	p.tree = newTree(a, root, p.openFile)
 	p.find = newFinder(p)
 	p.git = newGitPanel(p)
@@ -235,11 +230,7 @@ func (p *project) session() state.Session {
 		TerminalsHeight: p.terminalsPane.Size,
 	}
 	for _, g := range p.agents {
-		ref := state.AgentRef{Profile: g.profile.Name}
-		if len(g.conv.Messages()) > 0 {
-			ref.Conversation = g.log.ID()
-		}
-		s.Agents = append(s.Agents, ref)
+		s.Agents = append(s.Agents, state.AgentRef{Tool: g.agent.spec})
 	}
 	for i, d := range p.docs {
 		// Differences are not restored.
@@ -303,60 +294,28 @@ func (p *project) restore(s state.Session) {
 	}
 }
 
-// record adds an event to the activity log of the project. A log that cannot be
-// written does not stop the work.
-func (p *project) record(agentName, kind, detail string) {
-	p.log.Add(activity.Event{Agent: agentName, Kind: kind, Detail: detail})
-}
-
-// agentFor finds the panel of the agent that has a name, other than one: an
-// agent that is free is preferred.
-func (p *project) agentFor(name string, except *agentPanel) *agentPanel {
-	var found *agentPanel
-	for _, g := range p.agents {
-		if g == except || g.profile.Name != name {
-			continue
-		}
-		if g.status != agentWorking {
-			return g
-		}
-		if found == nil {
-			found = g
-		}
-	}
-	return found
-}
-
-// historyKept is how many conversations of a project are kept, besides those
-// that are open.
-const historyKept = 50
-
-// reopenAgents opens again the panels of a session. They show their
-// conversation, and the agent starts with the first message.
+// reopenAgents starts again the agents of a session, which resume their
+// conversation. A program resumes the last one of the folder, so only the first
+// agent of each program does. The session may come with a cloned project: it
+// only names agents that the user has.
 func (p *project) reopenAgents(refs []state.AgentRef) {
+	resumed := map[string]bool{}
+	var failed []error
 	for _, ref := range refs {
-		profile, ok := p.app.config.Agents.Profile(ref.Profile)
+		spec, ok := p.app.agentSpec(ref.Tool)
 		if !ok {
 			continue
 		}
-		g := p.app.newAgentPanel(p, profile)
-		if ref.Conversation != "" && history.ValidID(ref.Conversation) {
-			// A conversation that cannot be read leaves an empty panel.
-			if log, msgs, err := p.history.Resume(ref.Conversation); err == nil {
-				g.log, g.saved = log, len(msgs)
-				g.conv.Load(msgs)
-			}
+		kind := spec.kind()
+		if _, err := p.app.addAgent(p, spec, !resumed[kind]); err != nil {
+			failed = append(failed, err)
+			continue
 		}
-		g.lazy, g.status = true, agentIdle
-		p.agents = append(p.agents, g)
-		p.panels = append(p.panels, g)
-		p.lastAgent = g
+		resumed[kind] = true
 	}
-	inUse := map[string]bool{}
-	for _, g := range p.agents {
-		inUse[g.log.ID()] = true
+	if err := errors.Join(failed...); err != nil {
+		p.app.report(err)
 	}
-	p.history.Prune(historyKept, inUse)
 }
 
 // editorArea shows the tabs and the active file.

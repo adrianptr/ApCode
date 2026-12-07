@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -14,10 +15,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/adrianptr/apcode/internal/bridge"
 	"github.com/adrianptr/apcode/internal/git"
 	"github.com/adrianptr/apcode/internal/i18n"
 	"github.com/adrianptr/apcode/internal/keymap"
-	"github.com/adrianptr/apcode/internal/secrets"
 	"github.com/adrianptr/apcode/internal/settings"
 	"github.com/adrianptr/apcode/internal/state"
 	"github.com/adrianptr/apcode/internal/term"
@@ -57,8 +58,13 @@ type App struct {
 	pending    sync.WaitGroup // The background work to finish before exiting.
 	// inline makes background work run at once, for the tests.
 	inline bool
-	// keys holds the keys of the services of the agents.
-	keys *secrets.Keys
+	// server is what the programs of the agents talk to, once one started.
+	server *bridge.Server
+	// lookPath finds a program on the system. The tests replace it.
+	lookPath func(string) (string, error)
+	// quiet is how long the user must not have typed before a window opens by
+	// itself.
+	quiet time.Duration
 	// queue holds what was posted to the interface in a test, with the lock.
 	queue   []func()
 	queueMu sync.Mutex
@@ -66,7 +72,7 @@ type App struct {
 
 // New returns an application with the given folders open as projects.
 func New(store state.Store, paths []string) (*App, error) {
-	a := &App{store: store, output: os.Stdout, keys: secrets.Default()}
+	a := &App{store: store, output: os.Stdout, lookPath: exec.LookPath, quiet: quietTime}
 	a.bar = &projectBar{app: a}
 	a.ui = ui.New(&workspace{app: a})
 	a.ui.OnFocus = a.refresh
@@ -146,16 +152,26 @@ func (a *App) Run() error {
 		return err
 	}
 	a.pending.Wait()
-	// The agents end with the program.
-	for _, p := range a.projects {
-		p.stopPanels()
-	}
+	// The agents and the terminals end with the program, after their names are
+	// kept for the sessions.
+	defer a.shutdown()
 	// When the program is asked to terminate there is no time to ask, but
 	// automatic saving still applies.
 	a.autoSave(0)
 	// What is still unsaved is offered again next time.
 	a.syncDrafts(true)
 	return errors.Join(err, a.saveSessions())
+}
+
+// shutdown stops the programs of every panel, and the server of the agents.
+func (a *App) shutdown() {
+	for _, p := range a.projects {
+		p.stopPanels()
+	}
+	if a.server != nil {
+		a.server.Close()
+		a.server = nil
+	}
 }
 
 // background runs work in another goroutine, then runs the function that it

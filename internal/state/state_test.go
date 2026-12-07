@@ -221,14 +221,14 @@ func TestStateEdges(t *testing.T) {
 	if err := store.SaveProjectConfig(root, settings.Project{SessionInProject: true}); err != nil {
 		t.Fatal(err)
 	}
-	session := Session{Open: []string{"a.go"}, Agents: []AgentRef{{Profile: "web", Conversation: "c1"}}}
+	session := Session{Open: []string{"a.go"}, Agents: []AgentRef{{Tool: "Codex"}}}
 	if err := store.SaveSession(root, session); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(root, ".apcode", "session.json")); err != nil {
 		t.Errorf("the session is not in the project: %v", err)
 	}
-	if got, err := store.Session(root); err != nil || len(got.Agents) != 1 || got.Agents[0].Profile != "web" {
+	if got, err := store.Session(root); err != nil || len(got.Agents) != 1 || got.Agents[0].Tool != "Codex" {
 		t.Errorf("session %+v, %v", got, err)
 	}
 	// Back to the folder of the user: the file of the project goes away.

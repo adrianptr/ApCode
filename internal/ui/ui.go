@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"slices"
 	"syscall"
+	"time"
 
 	"github.com/adrianptr/apcode/internal/input"
 	"github.com/adrianptr/apcode/internal/keymap"
@@ -61,8 +62,9 @@ type UI struct {
 	cursor        screen.Cursor
 	capture       *region // The widget that receives the drag of the mouse.
 	posted        chan func()
-	clipboard     string // Text to send to the clipboard of the terminal.
-	suspended     func() // Work waiting for the terminal.
+	clipboard     string    // Text to send to the clipboard of the terminal.
+	suspended     func()    // Work waiting for the terminal.
+	typed         time.Time // When the user last pressed a key or pasted.
 	quit          bool
 }
 
@@ -71,7 +73,7 @@ func New(root Widget) *UI {
 	return &UI{
 		base:     layer{widget: root},
 		commands: make(map[keymap.Command]func()),
-		theme:    theme.Get(theme.Blue, screen.Colors16),
+		theme:    theme.Get(theme.Black, screen.Colors16),
 		posted:   make(chan func(), 64),
 	}
 }
@@ -113,6 +115,16 @@ func (u *UI) Open(o Overlay) {
 func (u *UI) Close(o Overlay) {
 	u.overlays = slices.DeleteFunc(u.overlays, func(l *layer) bool { return l.widget == o })
 	u.capture = nil
+}
+
+// Modal reports whether a window or a menu is open above the main screen.
+func (u *UI) Modal() bool {
+	return len(u.overlays) > 0
+}
+
+// Idle returns how long it has been since the user pressed a key or pasted.
+func (u *UI) Idle() time.Duration {
+	return time.Since(u.typed)
 }
 
 // Focus gives the focus to a widget of the topmost layer.
@@ -283,6 +295,10 @@ func (l *layer) step(h Handler, delta int) Handler {
 
 // Handle processes an input event.
 func (u *UI) Handle(ev input.Event) {
+	switch ev.(type) {
+	case input.Key, input.Paste:
+		u.typed = time.Now()
+	}
 	switch ev := ev.(type) {
 	case input.Key:
 		u.handleKey(ev)

@@ -118,7 +118,7 @@ func TestGitPanelStageAndCommit(t *testing.T) {
 	h.press("enter", "enter")
 	h.typeText("with a body")
 	h.press("ctrl+s", "ctrl+w")
-	h.expect("second commit", "with a body", "<Commit>", "< Edit >")
+	h.expect("second commit", "with a body", "Commit", "Edit")
 	h.reject("Changes to be committed")
 
 	// Editing goes back to the same text.
@@ -143,7 +143,7 @@ func TestGitPanelStageAndCommit(t *testing.T) {
 	h.operation("c")
 	h.expect("Commit message")
 	h.press("ctrl+w")
-	h.reject("<Commit>")
+	h.reject("with a body")
 	if p.git.note != "Commit cancelled" {
 		t.Errorf("note = %q", p.git.note)
 	}
@@ -303,7 +303,7 @@ func TestGitPushAndPull(t *testing.T) {
 	h.a.refresh()
 	h.a.gitPull()
 	h.draw()
-	h.expect("<Merge >", "<Rebase>", "The local and the remote branch")
+	h.expect("Merge", "Rebase", "The local and the remote branch")
 	h.press("enter")
 	if h.exists("two") {
 		t.Fatal("enter must not join the branches")
@@ -341,7 +341,7 @@ func TestGitPanelStandardTerminal(t *testing.T) {
 	for _, rows := range []int{24, 30, 40} {
 		h.buf.Resize(80, rows)
 		h.draw()
-		h.expect("Branch main", "Changes (1)", "<Operations>", "Branches (1)")
+		h.expect("Branch main", "Changes (1)", "Operations", "Branches (1)")
 	}
 }
 

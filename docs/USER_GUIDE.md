@@ -45,13 +45,11 @@ ApCode uses the git program of your system, so your own configuration, signing a
 
 ## Agents
 
-An agent is an AI that works in the project. Press f4 to start one from a profile; with several profiles, a menu asks which. Each agent has a panel at the bottom, with its conversation above and a box where you write. Enter sends, alt+enter starts a new line, esc cancels the answer, ctrl+w closes the panel. f6 moves between panels and f8 hides them.
+An agent is an official command line program of an AI, running in a terminal inside ApCode: Claude Code, Codex, Gemini, Copilot or OpenCode, as installed on your system. Press f4 to start one; the menu Agents lists them. Each one logs in, asks for permissions, shows its changes and keeps its history as it does in any terminal. In the settings you can choose the default one and add commands of your own.
 
-Profiles are written in the settings: the backend (a web service with the Anthropic or the OpenAI protocol, or a command line program that speaks the Agent Client Protocol), the model, the name of the environment variable that holds its key, and what the agent may do. Read, write, run commands and reach outside the project are each deny, ask or allow. A key is never written in a file: ApCode takes it from the variable, from the key store of the system, or asks for it.
+While an agent has the focus, every key goes to it. f6 moves between panels and f8 hides them. Opening a project again starts its agents, which resume their last conversation.
 
-Agents read and search files, change them, run commands and open files. A change is shown as a diff that you apply or reject, a command waits for your approval, and a path outside the project needs it too. Allow for This Session holds until the agent is restarted.
-
-Agents share the notes of the file .apcode/context.md, which you can also edit. An agent can hand a task to another one, after you allow it, and the menu Agents has Send to Agent for you to do it. If a file changed after an agent read it, its change is refused and it reads the file again. Activity lists what the agents did, and History opens the conversations of the past, which are kept in your folder for each project.
+Agents of the same project can talk to each other. ApCode gives them tools to list the others, to send a message and to share the notes of the file .apcode/context.md, which you can edit too. A message is typed for the other agent when that one says that it finished its turn. When it cannot say so, or you typed in its prompt, or ten messages arrived in a row without you, a window asks first. The title of a panel shows the messages that wait, and the menu Agents can deliver them. A command of your own that does not run one of the five programs can receive messages but not send them.
 
 ## Terminals
 

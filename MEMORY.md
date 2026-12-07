@@ -34,8 +34,8 @@ and a reason. Do not contradict a recorded decision without asking the human.
 
 ### 2026-11-30: themes
 
-- Two built-in themes: `blue` (default, blue background) and `black` (black
-  background). The user switches between them from the settings and with a
+- Two built-in themes: `blue` (blue background) and `black` (black
+  background, the default since 2026-12-07). The user switches between them from the settings and with a
   keyboard shortcut (`ctrl+t` in the mockup), without restarting.
 - Both themes share the same roles: menus and dialogs on light gray, status
   bar on cyan, selection on cyan, syntax colors from the 16 standard colors.
@@ -65,6 +65,7 @@ and a reason. Do not contradict a recorded decision without asking the human.
 
 ### 2026-11-30: agents
 
+- Replaced on 2026-12-07 by "official command line agents".
 - Agents can ask the human questions through polls: single choice, multiple
   choice, and free answer. Polls are shown as modal dialogs inside the agent
   panel that asked them.
@@ -203,7 +204,8 @@ and a reason. Do not contradict a recorded decision without asking the human.
 - A poll always offers a free answer and a skip button.
 - Controls follow the style of the text mode configuration tools of Linux:
   dialogs and polls use single lines, with a line above the buttons; buttons
-  are `<  ok  >` with a highlighted letter that presses them; text fields and
+  are `<  ok  >` (without the angle brackets since 2026-12-07) with a
+  highlighted letter that presses them; text fields and
   lists in dialogs are inside single line boxes. The free answer of a poll
   stays on one line. Reason: decision of the human; the mockups still show
   the earlier style.
@@ -607,6 +609,8 @@ earlier entries, these replace them.
 
 ### 2026-12-02: agents and the terminal (phase 7)
 
+Replaced on 2026-12-07 by "official command line agents". The parts about the terminal still hold.
+
 All of these are decisions of the human, taken before the phase starts, unless
 a line says that it is the agent's proposal.
 
@@ -647,6 +651,8 @@ a line says that it is the agent's proposal.
   from a profile, with an entry of the menu and a key (agent's proposal).
 
 ### 2026-12-03: agent panels and lifecycle (phase 7, block 1)
+
+Replaced on 2026-12-07 by "official command line agents".
 
 Phase 7 is done in blocks. The order is: 1 panels and lifecycle, 2 integrated
 terminal, 3 tools, permissions and edits, 4 HTTP backends, 5 the `process`
@@ -749,6 +755,8 @@ Decisions of the human, taken before the block starts.
 
 ### Agent tools, permissions and edits (decided 2026-12-03)
 
+Replaced on 2026-12-07 by "official command line agents".
+
 - Tool set: read a file, list a folder, search text, propose an edit (with a
   diff), create and delete a file, run a command, open a file in the editor,
   ask the user a multiple-choice question, and read-only git tools (status,
@@ -771,6 +779,8 @@ Decisions of the human, taken before the block starts.
   to the commands.
 
 ### Agent tools: as built (2026-12-03)
+
+Replaced on 2026-12-07 by "official command line agents".
 
 - Package `internal/tools`: twelve tools (`read_file`, `list_dir`, `search`,
   `edit_file`, `write_file`, `delete_file`, `run_command`, `git_status`,
@@ -815,6 +825,8 @@ Decisions of the human, taken before the block starts.
 
 ### HTTP backends (decided and built 2026-12-03)
 
+Replaced on 2026-12-07 by "official command line agents".
+
 - The profile has a `protocol` field, `anthropic` or `openai`, beside the
   backend (the window of the profile shows it when the backend is `http`).
   Without it, `openai`. The settings window also has `on_limit`, `stop` or
@@ -855,6 +867,8 @@ Decisions of the human, taken before the block starts.
   extra fields) may need adjustments when tried with a key.
 
 ### Process backend and keys (decided 2026-12-03)
+
+Replaced on 2026-12-07 by "official command line agents".
 
 - The `process` backend speaks the Agent Client Protocol over the standard
   input and output of the program in `command`, which starts in the project
@@ -928,6 +942,8 @@ Decisions of the human, taken before the block starts.
 
 ### Conversation history (decided 2026-12-03)
 
+Replaced on 2026-12-07 by "official command line agents".
+
 - Each conversation is a file of JSON Lines in the folder of the user, in a
   folder for each project: `<configuration folder>/conversations/<hash of the
   path of the project>/<id>.jsonl`. The first line is a header (version, id,
@@ -960,6 +976,8 @@ Decisions of the human, taken before the block starts.
   not list the open conversations.
 
 ### Coordination of the agents (decided 2026-12-03)
+
+Replaced on 2026-12-07 by "official command line agents".
 
 - Shared context: the file `.apcode/context.md` of the project holds notes for
   all the agents. The user edits it by hand, and the agents of the model read
@@ -1101,6 +1119,64 @@ Decisions of the human, taken before the block starts.
   only in the program; the changelog inside About or behind a button; one entry
   or one for each phase, or translated entries.
 
+### 2026-12-07: official command line agents
+
+Decisions of the human, unless a line says otherwise.
+
+- ApCode has no agent runtime of its own. An agent is the official command line
+  program of its maker, in a panel with the terminal emulator: Claude Code,
+  Codex, Gemini CLI, GitHub Copilot CLI and OpenCode, detected on the system,
+  plus commands added in the settings (name and command). Login, permissions,
+  review of changes and history belong to the programs. The HTTP and ACP
+  backends, profiles, keys, tools, history and activity log were removed.
+- Agents talk through an MCP server inside ApCode (`apcode mcp`), chosen over a
+  command `apcode send` and over message files. Tools: `list_agents`,
+  `send_message`, `read_notes`, `write_notes`.
+- A message is typed in the terminal of the receiver, followed by enter, only
+  when it signalled the end of its turn; a program that cannot signal it gets a
+  confirmation first. Reason: that enter could approve a request of permission.
+- Opening a project starts again the agents that were open, which resume their
+  conversation where the program can.
+- Agent's choices, not yet confirmed by the human: the confirmation is also
+  asked when the user typed in the prompt since the turn ended, and after ten
+  messages in a row without the user typing there; the window opens only after
+  two seconds without typing, and enter alone puts the message off;
+  `list_agents`, `send_message` and `read_notes` are allowed in advance in
+  Claude Code, Codex and Copilot CLI; only the first agent of each program
+  resumes, because a program resumes the last conversation of the folder.
+
+### 2026-12-07: official command line agents, as built
+
+- Packages: `internal/cli` (how each program starts), `internal/mcp` (the
+  server), `internal/bridge` (a Unix socket in a private temporary folder),
+  `internal/notes`. Each agent has a random token. `apcode hook` is what the
+  programs run to signal `done` or `busy`; it always succeeds.
+- Everything is given for one run. Claude Code: `--mcp-config`, `--settings`
+  with the hooks, `--allowedTools`, `--continue`. Codex: `-c` overrides, with
+  `notify` (which replaces the one of the user for the run), `resume --last`.
+  Gemini CLI: `GEMINI_CLI_SYSTEM_SETTINGS_PATH`, not used when the system has
+  settings of its own, `--resume latest`. Copilot CLI:
+  `--additional-mcp-config`, `--allow-tool`, `--continue`. OpenCode:
+  `OPENCODE_CONFIG_CONTENT` (the form depends on its version), `--continue` for
+  versions before 2.
+- A resumed program that fails within 15 seconds is started again without
+  resuming.
+- None of this was tried with the real programs, which were not installed: it
+  follows their documentation, in part third-party pages (Copilot CLI and
+  OpenCode). The exchange was run end to end with stand-in programs.
+- Google replaced Gemini CLI with Antigravity CLI for consumer accounts in June
+  2026. The human chose Gemini CLI.
+
+### 2026-12-07: buttons and default theme
+
+- Buttons have no angle brackets: a background, another one when focused, and
+  the letter that presses them in its own color.
+- Colors, left by the human to the agent: black (`blue` theme) or dark gray
+  (`black` theme) with white text and a yellow letter; cyan with black text and
+  a red letter when focused.
+- The default theme is `black`, with its colors unchanged: menus and dialogs
+  stay light gray. A user whose settings name `blue` keeps it.
+
 ## Conventions
 
 - Repository content is in English. Conversations follow the human's
@@ -1115,7 +1191,8 @@ Decisions of the human, taken before the block starts.
   and macOS have been checked by cross-compilation and still need a run of
   `cmd/termdemo` on real machines. The same holds for the pseudo terminal of
   the integrated terminal.
-- Which command line agents are tried first with the Agent Client Protocol,
-  and how ApCode finds them (the `command` of the profile, as now).
-- Whether the key that opens a running command in a terminal is worth the
-  work of a terminal that adopts a process.
+- How each command line agent behaves for real with what ApCode gives it, and
+  with the terminal emulator (mouse, shape of the cursor and links are not
+  read).
+- On Windows, programs installed as `.cmd` files may not take the arguments as
+  they are given.

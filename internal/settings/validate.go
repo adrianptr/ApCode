@@ -1,28 +1,21 @@
 package settings
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"regexp"
 	"strings"
 
+	"github.com/adrianptr/apcode/internal/cli"
 	"github.com/adrianptr/apcode/internal/i18n"
 	"github.com/adrianptr/apcode/internal/theme"
 )
 
 // The limits of the values.
 const (
-	MaxName         = 40
-	MaxModel        = 100
-	MaxEndpoint     = 500
-	MaxCommand      = 500
-	MaxEnvName      = 64
-	MaxSystemPrompt = 20000
+	MaxName    = 40
+	MaxCommand = 500
 )
-
-var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 // A check goes over the settings. With fix, it replaces what is not valid by
 // the usual value. Each problem is described by its path in the file.
@@ -74,82 +67,24 @@ func (c *check) editor(e *Editor, path string) {
 	c.number(path+".tab_width", &e.TabWidth, 1, 16, 4)
 }
 
-func (c *check) profile(p *Profile, path string) (ok bool) {
-	ok = true
-	fail := func() { ok = false }
+// command checks a command of the user. It reports whether it can be used.
+func (c *check) command(a Command, path string) bool {
 	switch {
-	case strings.TrimSpace(p.Name) == "":
+	case strings.TrimSpace(a.Name) == "":
 		c.add(i18n.T("settings.error.required", path+".name"))
-		fail()
-	case !c.length(path+".name", p.Name, MaxName):
-		fail()
+		return false
+	case !c.length(path+".name", a.Name, MaxName):
+		return false
+	case strings.TrimSpace(a.Command) == "":
+		c.add(i18n.T("settings.error.required", path+".command"))
+		return false
+	case !c.length(path+".command", a.Command, MaxCommand):
+		return false
+	case strings.ContainsAny(a.Name+a.Command, "\x00\r\n"):
+		c.add(i18n.T("settings.error.shell", path))
+		return false
 	}
-	switch p.Backend {
-	case BackendHTTP:
-		c.choice(path+".protocol", &p.Protocol, []string{ProtocolAnthropic, ProtocolOpenAI}, ProtocolOpenAI)
-		if strings.TrimSpace(p.Model) == "" {
-			c.add(i18n.T("settings.error.required", path+".model"))
-			fail()
-		}
-		u, err := url.Parse(p.Endpoint)
-		switch {
-		case p.Endpoint == "":
-			// The official address of the protocol.
-		case err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "":
-			c.add(i18n.T("settings.error.url", path+".endpoint"))
-			fail()
-		case !c.length(path+".endpoint", p.Endpoint, MaxEndpoint):
-			fail()
-		}
-		// A key in the address would be kept in the settings.
-		if u != nil && (u.User != nil || strings.Contains(strings.ToLower(u.RawQuery), "key=")) {
-			c.add(i18n.T("settings.error.secret", path+".endpoint"))
-			fail()
-		}
-	case BackendProcess:
-		if strings.TrimSpace(p.Command) == "" {
-			c.add(i18n.T("settings.error.required", path+".command"))
-			fail()
-		} else if !c.length(path+".command", p.Command, MaxCommand) {
-			fail()
-		}
-	default:
-		c.add(i18n.T("settings.error.choice", path+".backend", BackendHTTP+", "+BackendProcess))
-		fail()
-	}
-	if !c.length(path+".model", p.Model, MaxModel) {
-		fail()
-	}
-	if p.CredentialsEnv != "" && (!envName.MatchString(p.CredentialsEnv) || len(p.CredentialsEnv) > MaxEnvName) {
-		c.add(i18n.T("settings.error.env", path+".credentials_env"))
-		fail()
-	}
-	if !c.length(path+".system_prompt", p.SystemPrompt, MaxSystemPrompt) {
-		fail()
-	}
-	for _, f := range []struct {
-		name string
-		v    *string
-	}{
-		{"read", &p.Permissions.Read}, {"write", &p.Permissions.Write},
-		{"run", &p.Permissions.Run}, {"network", &p.Permissions.Network},
-		{"outside", &p.Permissions.Outside},
-	} {
-		c.choice(path+".permissions."+f.name, f.v, []string{Deny, Ask, Allow}, Ask)
-	}
-	c.choice(path+".on_limit", &p.OnLimit, []string{LimitStop, LimitWait}, LimitStop)
-	c.number(path+".limits.max_tokens", &p.Limits.MaxTokens, 0, 10_000_000, 0)
-	c.number(path+".limits.timeout_seconds", &p.Limits.TimeoutSeconds, 0, 86400, 0)
-	c.number(path+".limits.max_steps", &p.Limits.MaxSteps, 0, 10000, 0)
-	return ok
-}
-
-// ValidateProfile reports what is not valid in one profile. It does not look
-// for another profile of the same name.
-func ValidateProfile(p Profile) []error {
-	c := check{}
-	c.profile(&p, "profile")
-	return c.problems
+	return true
 }
 
 // Validate reports what is not valid, without changing anything.
@@ -174,7 +109,7 @@ func (c *check) global(g *Global) {
 			g.Language = ""
 		}
 	}
-	c.choice("appearance.theme", &g.Appearance.Theme, []string{theme.Blue, theme.Black}, theme.Blue)
+	c.choice("appearance.theme", &g.Appearance.Theme, []string{theme.Blue, theme.Black}, theme.Black)
 	c.editor(&g.Editor, "editor")
 	c.number("git.refresh_seconds", &g.Git.RefreshSeconds, 1, 3600, 2)
 	c.number("git.history", &g.Git.History, 1, 1000, 50)
@@ -191,30 +126,26 @@ func (c *check) global(g *Global) {
 		g.Terminal.Shell = ""
 	}
 
+	// The known agents keep their names.
 	names := make(map[string]bool)
-	var kept []Profile
-	for i, p := range g.Agents.Profiles {
-		path := fmt.Sprintf("agents.profiles[%d]", i)
-		ok := c.profile(&p, path)
-		if ok && names[p.Name] {
-			c.add(i18n.T("settings.error.duplicate", path+".name", p.Name))
+	for _, t := range cli.Known {
+		names[t.Name] = true
+	}
+	var kept []Command
+	for i, a := range g.Agents.Commands {
+		path := fmt.Sprintf("agents.commands[%d]", i)
+		ok := c.command(a, path)
+		if ok && names[a.Name] {
+			c.add(i18n.T("settings.error.duplicate", path+".name", a.Name))
 			ok = false
 		}
 		if ok {
-			names[p.Name] = true
-		}
-		if ok || !c.fix {
-			kept = append(kept, p)
+			names[a.Name] = true
+			kept = append(kept, a)
 		}
 	}
 	if c.fix {
-		g.Agents.Profiles = kept
-	}
-	if g.Agents.Default != "" && !names[g.Agents.Default] {
-		c.add(i18n.T("settings.error.default_profile", "agents.default", g.Agents.Default))
-		if c.fix {
-			g.Agents.Default = ""
-		}
+		g.Agents.Commands = kept
 	}
 }
 
@@ -243,31 +174,4 @@ func (c *check) project(p *Project) {
 	if e.TabWidth != nil {
 		c.number("editor.tab_width", e.TabWidth, 1, 16, 4)
 	}
-}
-
-// secretKeys are names that a setting of a profile must not have, because
-// they would hold a key or a password.
-var secretKeys = []string{"api_key", "apikey", "key", "token", "secret", "password", "authorization", "credentials"}
-
-// secretProblems looks in the raw agents of a file for names that suggest that
-// a secret was written there. They are not read, and they are not written back.
-func secretProblems(raw json.RawMessage) []error {
-	var agents struct {
-		Profiles []map[string]json.RawMessage `json:"profiles"`
-	}
-	if json.Unmarshal(raw, &agents) != nil {
-		return nil
-	}
-	var problems []error
-	for i, p := range agents.Profiles {
-		for name := range p {
-			for _, secret := range secretKeys {
-				if strings.EqualFold(name, secret) {
-					path := fmt.Sprintf("agents.profiles[%d].%s", i, name)
-					problems = append(problems, errors.New(i18n.T("settings.error.secret", path)))
-				}
-			}
-		}
-	}
-	return problems
 }

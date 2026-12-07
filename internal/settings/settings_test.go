@@ -1,7 +1,6 @@
 package settings
 
 import (
-	"slices"
 	"strings"
 	"testing"
 )
@@ -74,116 +73,34 @@ func TestNormalize(t *testing.T) {
 	}
 }
 
-func profile(name string) Profile {
-	return Profile{
-		Name: name, Backend: BackendHTTP, Protocol: ProtocolOpenAI, Model: "a-model", Endpoint: "https://example.org/v1",
-		OnLimit: LimitStop, Permissions: DefaultPermissions(),
-	}
-}
-
-func TestProfiles(t *testing.T) {
+func TestAgentCommands(t *testing.T) {
 	g := Defaults()
-	g.Agents = Agents{Default: "web", Profiles: []Profile{profile("web"), {
-		Name: "local", Backend: BackendProcess, Command: "agent --stdio", CredentialsEnv: "MY_KEY_2", OnLimit: LimitWait,
-		Permissions: DefaultPermissions(), Limits: Limits{MaxTokens: 1000, TimeoutSeconds: 60, MaxSteps: 20},
-	}}}
+	g.Agents = Agents{Default: "Codex", Commands: []Command{{Name: "local", Command: "claude --model x"}}}
 	if problems := g.Validate(); len(problems) > 0 {
 		t.Fatalf("problems %v", problems)
 	}
 
-	for name, change := range map[string]func(*Profile){
-		"name":        func(p *Profile) { p.Name = " " },
-		"long name":   func(p *Profile) { p.Name = strings.Repeat("a", MaxName+1) },
-		"backend":     func(p *Profile) { p.Backend = "ftp" },
-		"endpoint":    func(p *Profile) { p.Endpoint = "example.org" },
-		"protocol":    func(p *Profile) { p.Protocol = "soap" },
-		"no model":    func(p *Profile) { p.Model = " " },
-		"on limit":    func(p *Profile) { p.OnLimit = "sometimes" },
-		"no host":     func(p *Profile) { p.Endpoint = "https://" },
-		"user":        func(p *Profile) { p.Endpoint = "https://me:pw@example.org" },
-		"key in url":  func(p *Profile) { p.Endpoint = "https://example.org/v1?key=abc" },
-		"command":     func(p *Profile) { p.Backend, p.Command = BackendProcess, "" },
-		"env":         func(p *Profile) { p.CredentialsEnv = "sk-abc123" },
-		"env space":   func(p *Profile) { p.CredentialsEnv = "MY KEY" },
-		"permission":  func(p *Profile) { p.Permissions.Run = "sometimes" },
-		"limit":       func(p *Profile) { p.Limits.MaxSteps = -1 },
-		"long prompt": func(p *Profile) { p.SystemPrompt = strings.Repeat("x", MaxSystemPrompt+1) },
+	for name, command := range map[string]Command{
+		"no name":      {" ", "x"},
+		"long name":    {strings.Repeat("a", MaxName+1), "x"},
+		"no command":   {"a", " "},
+		"long command": {"a", strings.Repeat("x", MaxCommand+1)},
+		"two lines":    {"a", "x\ny"},
+		"known name":   {"Codex", "x"},
 	} {
-		t.Run(name, func(t *testing.T) {
-			g := Defaults()
-			p := profile("web")
-			change(&p)
-			g.Agents.Profiles = []Profile{p}
-			if len(g.Validate()) == 0 {
-				t.Error("accepted")
-			}
-		})
-	}
-
-	// The official address and the usual protocol are used when they are left out.
-	g = Defaults()
-	g.Agents.Profiles = []Profile{profile("web")}
-	g.Agents.Profiles[0].Endpoint = ""
-	if problems := g.Validate(); len(problems) > 0 {
-		t.Errorf("an empty endpoint: %v", problems)
-	}
-	if parsed, _ := Parse([]byte(`{"agents": {"profiles": [{"name": "a", "backend": "http", "model": "m"}]}}`)); parsed.Agents.Profiles[0].Protocol != ProtocolOpenAI || parsed.Agents.Profiles[0].OnLimit != LimitStop {
-		t.Errorf("defaults %+v", parsed.Agents.Profiles)
-	}
-
-	// A profile that cannot be used is dropped when the file is read, and the
-	// others stay. A duplicate name and a default that is missing are reported.
-	g, problems := Parse([]byte(`{"agents": {"default": "gone", "profiles": [
-		{"name": "ok", "backend": "http", "model": "m", "endpoint": "https://example.org"},
-		{"name": "ok", "backend": "http", "model": "m", "endpoint": "https://example.org"},
-		{"name": "bad", "backend": "http", "model": "m", "endpoint": "nope"},
-		{"name": "odd", "backend": "http", "model": "m", "endpoint": "https://example.org", "permissions": {"read": "maybe"}}
-	]}}`))
-	names := []string{}
-	for _, p := range g.Agents.Profiles {
-		names = append(names, p.Name)
-	}
-	if !slices.Equal(names, []string{"ok", "odd"}) || g.Agents.Default != "" || len(problems) != 4 {
-		t.Errorf("profiles %v, default %q, problems %v", names, g.Agents.Default, problems)
-	}
-	// A permission that is not valid becomes the careful one.
-	if odd, _ := g.Agents.Profile("odd"); odd.Permissions.Read != Ask {
-		t.Errorf("permissions %+v", odd.Permissions)
-	}
-}
-
-func TestSecrets(t *testing.T) {
-	// A secret in the file is reported, never read, and never written back.
-	g, problems := Parse([]byte(`{"agents": {"profiles": [
-		{"name": "web", "backend": "http", "model": "m", "endpoint": "https://example.org", "api_key": "abc", "Token": "x"}
-	]}}`))
-	if len(problems) != 2 {
-		t.Errorf("problems %v", problems)
-	}
-	for _, p := range problems {
-		if !strings.Contains(p.Error(), "agents.profiles[0].") || strings.Contains(p.Error(), "abc") {
-			t.Errorf("problem %q", p)
+		g := Defaults()
+		g.Agents.Commands = []Command{command}
+		if len(g.Validate()) == 0 {
+			t.Errorf("%s: accepted", name)
 		}
 	}
-	if len(g.Agents.Profiles) != 1 {
-		t.Fatalf("profiles %+v", g.Agents.Profiles)
-	}
 
-	p := profile("web")
-	if key, err := Secret(p); key != "" || err != nil {
-		t.Errorf("no credentials: %q, %v", key, err)
-	}
-	p.CredentialsEnv = "APCODE_TEST_KEY"
-	if _, err := Secret(p); err == nil || !strings.Contains(err.Error(), "APCODE_TEST_KEY") {
-		t.Errorf("unset: %v", err)
-	}
-	t.Setenv("APCODE_TEST_KEY", "")
-	if _, err := Secret(p); err == nil {
-		t.Error("an empty variable was accepted")
-	}
-	t.Setenv("APCODE_TEST_KEY", "value")
-	if key, err := Secret(p); key != "value" || err != nil {
-		t.Errorf("set: %q, %v", key, err)
+	// A command that cannot be used is dropped when the file is read. The
+	// profiles of an older version are ignored.
+	g, problems := Parse([]byte(`{"agents": {"profiles": [{"name": "old"}], "commands": [
+		{"name": "a", "command": "x"}, {"name": "a", "command": "y"}, {"name": "b", "command": ""}]}}`))
+	if len(g.Agents.Commands) != 1 || len(problems) != 2 {
+		t.Errorf("commands %+v, problems %v", g.Agents.Commands, problems)
 	}
 }
 

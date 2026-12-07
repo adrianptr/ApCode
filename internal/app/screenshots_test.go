@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"fmt"
 	"html"
 	"os"
@@ -10,11 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/adrianptr/apcode/internal/agent"
 	"github.com/adrianptr/apcode/internal/screen"
 	"github.com/adrianptr/apcode/internal/settings"
 	"github.com/adrianptr/apcode/internal/state"
-	"github.com/adrianptr/apcode/internal/tools"
 )
 
 // TestScreenshots draws the program in a few typical situations and writes each
@@ -36,88 +33,68 @@ func TestScreenshots(t *testing.T) {
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	started := fakeBackend(t)
-	t.Cleanup(agent.Register(settings.BackendProcess, func(p settings.Profile, _ agent.Env) (agent.Agent, error) {
-		return &fakeAgent{profile: p, events: make(chan agent.Event, 8)}, nil
-	}))
 	root := sampleProject(t)
 	h := newHarness(t, state.Store{Dir: t.TempDir()}, root)
 	h.buf = screen.NewBuffer(132, 50)
+	// The agents are made up: programs that print what an agent could show.
+	programs := t.TempDir()
+	h.a.lookPath = func(name string) (string, error) { return exec.LookPath(filepath.Join(programs, name)) }
+	agent := func(name, lines string) string {
+		file := filepath.Join(programs, name)
+		if err := os.WriteFile(file, []byte("#!/bin/sh\nprintf '"+lines+"'\ncat >/dev/null\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return name
+	}
 	h.set(func(g *settings.Global) {
 		g.Terminal.Shell = `sh -c "printf '$ go test ./...\nok  \tinventory/api\t0.412s\nok  \tinventory/store\t0.208s\n$ '; cat"`
-		g.Agents = settings.Agents{Default: "claude", Profiles: []settings.Profile{
-			{Name: "claude", Backend: settings.BackendHTTP, Protocol: settings.ProtocolAnthropic, Model: "claude-sonnet-5-5",
-				OnLimit: settings.LimitWait, CredentialsEnv: "ANTHROPIC_API_KEY", Permissions: settings.DefaultPermissions()},
-			{Name: "reviewer", Backend: settings.BackendProcess, Command: "claude-agent-acp", OnLimit: settings.LimitStop,
-				Permissions: settings.DefaultPermissions()},
+		g.Agents = settings.Agents{Default: "builder", Commands: []settings.Command{
+			{Name: "builder", Command: agent("builder", `> Add paging to the list handler, with limit and offset.\n\nI will look at the handler and its test first.\n\n  read handler.go\n  edit handler.go\n  go test ./...\n\nDone: the handler takes limit and offset, and the tests pass.\n\n> `)},
+			{Name: "reviewer", Command: agent("reviewer", `> Review the paging change in handler.go.\n\nReading the change now.\n\n  read handler.go\n\n> `)},
 		}}
 	})
-	t.Setenv("ANTHROPIC_API_KEY", "not-a-real-key")
 
 	p := h.a.current()
 	h.open("handler.go")
 	h.a.ui.Focus(p.document().handler())
 	p.document().edit.GoTo(24, 1)
 
-	// Two agents, with a conversation that shows the tools at work.
 	h.press("f4")
-	main := (*started)[0]
-	for _, m := range []struct {
-		role agent.Role
-		text string
-	}{
-		{agent.User, "Add paging to the list handler, with limit and offset, and keep the old behavior without them."},
-		{agent.Assistant, "I will look at the handler and its test first."},
-	} {
-		p.agents[0].conv.Add(m.role, m.text)
-	}
-	p.agents[0].conv.Activity(1, "read handler.go", "", agent.ToolDone)
-	p.agents[0].conv.Activity(2, "edit handler.go", "@@ -21,7 +21,14 @@\n func (h *Handler) list(w http.ResponseWriter, r *http.Request) {\n-\titems := h.store.All()\n+\tlimit, offset := paging(r)\n+\titems := h.store.Page(limit, offset)\n \twriteJSON(w, http.StatusOK, items)\n }", agent.ToolDone)
-	p.agents[0].conv.Activity(3, "$ go test ./...", "ok  \tinventory/api\t0.412s", agent.ToolDone)
-	p.agents[0].conv.Add(agent.Assistant, "Done: the handler takes limit and offset, with 50 and 0 as defaults, and the tests pass.")
-	p.agents[0].record(true)
-	_ = main
-	other, _ := h.a.config.Agents.Profile("reviewer")
+	other, _ := h.a.agentSpec("reviewer")
 	h.a.startAgent(p, other)
-	p.agents[1].conv.Add(agent.User, "Task from claude:\n\nReview the paging change in handler.go for off by one errors.")
-	p.agents[1].conv.Add(agent.Assistant, "Reading the change now.")
-	p.agents[1].conv.Activity(1, "read handler.go", "", agent.ToolDone)
-	p.agents[1].conv.Activity(2, "search offset", "", agent.ToolRunning)
-	p.agents[1].status = agentWorking
 	// The agents get more rows, and the terminal fewer.
 	for range 9 {
 		h.a.heighten(1)
 	}
+	h.press("f6")
+	h.a.ui.Focus(p.tree)
 	h.press("f5")
 	p.terminalsPane.Size = 7
 	h.waitFor("ok  ")
+	h.waitFor("Done:")
+	h.waitFor("Reading the change")
 	h.a.ui.Focus(p.document().handler())
 	h.a.refreshGit()
 	h.draw()
-	shoot(t, h, filepath.Join(out, "main-blue.svg"))
-
-	h.press("ctrl+t")
 	shoot(t, h, filepath.Join(out, "main-black.svg"))
+
+	h.press("ctrl+t")
+	shoot(t, h, filepath.Join(out, "main-blue.svg"))
 	h.press("ctrl+t")
 
-	// A change that an agent proposes, for the user to apply or reject.
-	set := main.tools
-	c := h.callTool(set, "edit_file", map[string]any{
-		"path": "store.go", "old_text": "func (s *Store) All() []Item {", "new_text": "// All returns every item, in the order they were added.\nfunc (s *Store) All() []Item {",
-	})
-	h.pumpUntilText("Review Change")
-	shoot(t, h, filepath.Join(out, "review.svg"))
+	// A message that waits for the user to deliver it.
+	if _, err := h.a.send(p, p.agents[0], "reviewer", "I added paging to handler.go. Please look for off by one errors."); err != nil {
+		t.Fatal(err)
+	}
+	h.draw()
+	h.expect("Message for reviewer")
+	shoot(t, h, filepath.Join(out, "message.svg"))
 	h.press("esc")
-	h.finish(c)
 
 	// The settings, on the agents.
 	h.press("f9", "down", "down", "down", "down", "down", "down")
-	h.press("tab", "enter")
-	h.expect("Edit Profile")
 	shoot(t, h, filepath.Join(out, "settings.svg"))
-	h.press("esc", "esc")
-	_ = context.Background
-	_ = tools.ErrDenied
+	h.press("esc")
 }
 
 // sampleProject makes a small Go project with a git history and some changes.

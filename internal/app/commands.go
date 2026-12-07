@@ -176,13 +176,13 @@ func (a *App) nextSection(p *project) {
 	add(p.gitPane, p.git.files)
 	if !p.hideBottom {
 		if len(p.panels) == 0 {
-			sections = append(sections, p.agentPanel)
+			sections = append(sections, p.placeholder)
 		}
 		for _, g := range p.agents {
-			sections = append(sections, g.focusTarget())
+			sections = append(sections, g)
 		}
 		for _, g := range p.terminals {
-			sections = append(sections, g.focusTarget())
+			sections = append(sections, g)
 		}
 	}
 	if len(sections) > 0 {

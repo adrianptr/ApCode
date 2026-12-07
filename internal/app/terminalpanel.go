@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/adrianptr/apcode/internal/i18n"
 	"github.com/adrianptr/apcode/internal/input"
@@ -22,12 +23,14 @@ type terminalChunk struct {
 	code   int
 }
 
-// terminalPanel is a terminal in the bottom row: a program running in a pseudo
-// terminal, and the emulator that keeps what its screen shows.
+// terminalPanel is a terminal in the bottom area: a program running in a pseudo
+// terminal, and the emulator that keeps what its screen shows. The program is
+// a shell, or a command line agent.
 type terminalPanel struct {
-	p    *project
-	proc pty.Process
-	term *vt.Terminal
+	p     *project
+	proc  pty.Process
+	term  *vt.Terminal
+	agent *cliAgent // Nil for a shell.
 
 	out  chan terminalChunk // What the reader got, until the interface takes it.
 	done chan struct{}      // Closed when the panel is closed.
@@ -59,15 +62,10 @@ func (a *App) startTerminal(p *project) {
 			dir = home
 		}
 	}
-	const cols, rows = 80, 24
-	proc, err := pty.Start(pty.Options{Command: command, Args: args, Dir: dir, Cols: cols, Rows: rows})
+	g, err := a.spawn(p, pty.Options{Command: command, Args: args, Dir: dir})
 	if err != nil {
 		a.report(err)
 		return
-	}
-	g := &terminalPanel{
-		p: p, proc: proc, term: vt.New(cols, rows, options.Scrollback),
-		out: make(chan terminalChunk, 64), done: make(chan struct{}), cols: cols, rows: rows,
 	}
 	go g.read()
 	p.terminals = append(p.terminals, g)
@@ -76,6 +74,20 @@ func (a *App) startTerminal(p *project) {
 	p.hideBottom = false
 	p.arrange()
 	a.ui.Focus(g)
+}
+
+// spawn starts a program in a pseudo terminal, and returns its panel. The
+// caller reads its output.
+func (a *App) spawn(p *project, o pty.Options) (*terminalPanel, error) {
+	o.Cols, o.Rows = 80, 24
+	proc, err := pty.Start(o)
+	if err != nil {
+		return nil, err
+	}
+	return &terminalPanel{
+		p: p, proc: proc, term: vt.New(o.Cols, o.Rows, a.config.Terminal.Scrollback),
+		out: make(chan terminalChunk, 64), done: make(chan struct{}), cols: o.Cols, rows: o.Rows,
+	}, nil
 }
 
 // read takes the output of the program, until it ends.
@@ -119,6 +131,7 @@ func (g *terminalPanel) drain() {
 		case c := <-g.out:
 			if c.exited {
 				g.exited, g.code = true, c.code
+				g.ended()
 				continue
 			}
 			lines := g.term.HistoryLines()
@@ -136,6 +149,32 @@ func (g *terminalPanel) drain() {
 	}
 }
 
+// ended drops what waits for an agent that is gone. An agent that was asked to
+// resume a conversation and failed at once is started again without it, as
+// there may be none.
+func (g *terminalPanel) ended() {
+	s := g.agent
+	if s == nil {
+		return
+	}
+	if s.resumed && g.code != 0 && time.Since(s.started) < resumeFailure {
+		s.resumed = false
+		a := g.p.app
+		// Posting from here, the goroutine of the interface, could block it.
+		a.after(0, func() {
+			if slices.Contains(g.p.agents, g) {
+				a.restartAgent(g.p, g, false)
+			}
+		})
+		return
+	}
+	s.queue = nil
+}
+
+// resumeFailure is how soon an agent must fail for the failure to be taken as a
+// conversation that could not be resumed.
+const resumeFailure = 15 * time.Second
+
 // stop ends the program.
 func (g *terminalPanel) stop() {
 	g.once.Do(func() {
@@ -144,22 +183,23 @@ func (g *terminalPanel) stop() {
 	})
 }
 
-// panelTitle is the title of the frame: the name, the title that the program
-// set, and a note when it ended.
+// panelTitle is the title of the frame: the name of the agent, or the name of
+// the terminal and the title that the program set, and a note when it ended or
+// when messages wait.
 func (g *terminalPanel) panelTitle() string {
 	title := i18n.T("terminal.title")
-	if t := strings.TrimSpace(g.term.Title()); t != "" {
+	if g.agent != nil {
+		title = g.agent.name
+		if n := len(g.agent.queue); n > 0 {
+			title += " (" + i18n.T("agents.status.waiting", n) + ")"
+		}
+	} else if t := strings.TrimSpace(g.term.Title()); t != "" {
 		title += ": " + t
 	}
 	if g.exited {
 		title += " (" + i18n.T("terminal.status.ended") + ")"
 	}
 	return title
-}
-
-// focusTarget is the terminal itself, which takes the keys.
-func (g *terminalPanel) focusTarget() ui.Handler {
-	return g
 }
 
 // Draw shows the screen of the terminal, and moves the cursor to the place
@@ -193,7 +233,11 @@ func (g *terminalPanel) Draw(c ui.Canvas) {
 		c.Text(0, h-1, message+strings.Repeat(" ", max(w-len([]rune(message)), 0)), c.Theme().Dim)
 	}
 	if focused {
-		g.p.lastTerminal = g
+		if g.agent != nil {
+			g.p.lastAgent = g
+		} else {
+			g.p.lastTerminal = g
+		}
 		if x, y, visible := g.term.Cursor(); visible && g.back == 0 && !g.exited {
 			c.SetCursor(x, y)
 		}
@@ -220,7 +264,11 @@ func (g *terminalPanel) Handle(ev input.Event) bool {
 		if g.exited {
 			// The program is gone: enter closes the panel.
 			if ev == (input.Key{Code: input.KeyEnter}) {
-				g.p.app.closeTerminal(g.p, g)
+				if g.agent != nil {
+					g.p.app.closeAgent(g.p, g)
+				} else {
+					g.p.app.closeTerminal(g.p, g)
+				}
 			}
 			return true
 		}
@@ -233,11 +281,13 @@ func (g *terminalPanel) Handle(ev input.Event) bool {
 			return true
 		}
 		g.back = 0
+		g.typed(ev.Code == input.KeyEnter && ev.Mod == 0)
 		g.proc.Write(vt.EncodeKey(ev, g.term.ApplicationCursor()))
 		return true
 	case input.Paste:
 		if !g.exited {
 			g.back = 0
+			g.typed(false)
 			g.proc.Write(vt.EncodePaste(ev.Text, g.term.BracketedPaste()))
 		}
 		return true
@@ -253,6 +303,25 @@ func (g *terminalPanel) Handle(ev input.Event) bool {
 		return true
 	}
 	return false
+}
+
+// typed notes that the user wrote to an agent. After an enter the agent works;
+// after other keys its prompt may hold a draft, also one written while it was
+// working. An agent that never signalled
+// stays unknown.
+func (g *terminalPanel) typed(enter bool) {
+	s := g.agent
+	if s == nil {
+		return
+	}
+	s.chain, s.draft = 0, !enter
+	switch {
+	case s.state == agentUnknown:
+	case enter:
+		s.state = agentWorking
+	case s.state == agentReady:
+		s.state = agentTouched
+	}
 }
 
 // scrollBy moves the view up into the history by a number of lines, or down

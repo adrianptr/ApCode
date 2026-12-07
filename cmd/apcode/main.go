@@ -7,10 +7,10 @@ import (
 	"io"
 	"os"
 
-	"github.com/adrianptr/apcode/internal/acp"
 	"github.com/adrianptr/apcode/internal/app"
+	"github.com/adrianptr/apcode/internal/bridge"
 	"github.com/adrianptr/apcode/internal/i18n"
-	"github.com/adrianptr/apcode/internal/llm"
+	"github.com/adrianptr/apcode/internal/mcp"
 	"github.com/adrianptr/apcode/internal/state"
 	"github.com/adrianptr/apcode/internal/version"
 )
@@ -28,6 +28,11 @@ func main() {
 
 // run parses the arguments and starts the program. It returns the exit code.
 func run(args []string, stdout, stderr io.Writer) int {
+	// The command line agents run these to reach the ApCode that started them.
+	if len(args) > 1 && args[1] == "--socket" && (args[0] == "mcp" || args[0] == "hook") {
+		return helper(args[0], args[1:], os.Stdin, stdout, stderr)
+	}
+
 	fs := flag.NewFlagSet("apcode", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
@@ -49,12 +54,40 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 
-	llm.Register()
-	acp.Register()
 	if err := start(fs.Args(), *lang); err != nil {
 		fmt.Fprintln(stderr, "apcode:", err)
 		return 1
 	}
+	return 0
+}
+
+// helper is the MCP server of an agent, or one of its hooks.
+func helper(name string, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("apcode "+name, flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	socket := fs.String("socket", "", "socket of the running ApCode")
+	agent := fs.String("agent", "", "token of the agent")
+	event := fs.String("event", "", "what the agent signals: done or busy")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	call := func(r bridge.Request) (string, error) {
+		r.Agent = *agent
+		return bridge.Call(*socket, r)
+	}
+	if name == "mcp" {
+		if err := mcp.Serve(stdin, stdout, version.String(), call); err != nil {
+			fmt.Fprintln(stderr, "apcode:", err)
+			return 1
+		}
+		return 0
+	}
+	// A hook must never disturb the agent: it fails in silence, and prints an
+	// empty object, which means that it has nothing to say.
+	if *event == bridge.OpDone || *event == bridge.OpBusy {
+		call(bridge.Request{Op: *event})
+	}
+	fmt.Fprintln(stdout, "{}")
 	return 0
 }
 

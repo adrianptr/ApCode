@@ -149,3 +149,19 @@ is released when every phase is complete.
 - [x] Performance profiling on large projects.
 - [x] Help screen and user documentation.
 - [ ] Release `1.0.0` on GitHub Releases.
+
+## Phase 10: official command line agents
+
+Replaces the agent runtime of phases 7 and 8.
+
+- [x] Agents run their official command line programs in the integrated
+      terminal: Claude Code, Codex, Gemini CLI, Copilot CLI, OpenCode and
+      commands of the user.
+- [x] Remove the HTTP and process backends, agent profiles, keys, tools,
+      conversation history and activity log of ApCode.
+- [x] MCP server that lets the agents of a project talk and share notes.
+- [x] Delivery of messages after the end of a turn, or after a confirmation.
+- [x] Agents of a project started again, resuming their conversation.
+- [x] Buttons with a background, without angle brackets.
+- [x] Black theme by default.
+- [ ] Try each command line agent for real.

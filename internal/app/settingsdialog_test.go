@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -97,10 +98,10 @@ func TestSettingsValidation(t *testing.T) {
 func TestSettingsAppearanceAndGit(t *testing.T) {
 	h := start(t)
 	h.press("f9", "down", "down")
-	h.expect("Theme", "(*) Blue", "( ) Black", "[x] Show the Project Bar")
-	h.press("tab", "down", "tab", "space")
+	h.expect("Theme", "( ) Blue", "(*) Black", "[x] Show the Project Bar")
+	h.press("tab", "up", "tab", "space")
 	h.press("alt+o")
-	if h.a.ui.Theme() != theme.Black || h.a.config.Appearance.Theme != theme.Black {
+	if h.a.ui.Theme() != theme.Blue || h.a.config.Appearance.Theme != theme.Blue {
 		t.Fatalf("theme %q", h.a.ui.Theme())
 	}
 	if !h.a.hideBar || h.a.config.Appearance.ProjectBar {
@@ -134,7 +135,7 @@ func TestSettingsKeybindings(t *testing.T) {
 	h := start(t)
 	h.open("README.md")
 	h.press("f9", "down", "down", "down")
-	h.expect("Keybindings", "ctrl+q", "<Change>", "<Reset >", "<Reset All>")
+	h.expect("Keybindings", "ctrl+q", "Change", "Reset", "Reset All")
 
 	keys := h.section(3).(*keysSection)
 	index := -1
@@ -211,80 +212,33 @@ func TestSettingsKeysInTheFile(t *testing.T) {
 func TestSettingsAgents(t *testing.T) {
 	h := start(t)
 	h.press("f9", "down", "down", "down", "down", "down", "down")
-	h.expect("Agents", "No profiles yet.", "< Add  >", "< Edit >", "<Delete>", "<Make Default>")
+	h.expect("Agents", "Claude Code (not found)", "OpenCode (not found)", "Add", "Edit", "Delete", "Make Default")
 
-	// A profile with an address that is not valid is refused, and stays open.
-	h.press("tab", "enter")
-	h.expect("New Profile", "Name", "Backend", "Anthropic", "OpenAI", "Model", "Endpoint", "Key variable", "System prompt",
-		"Read files", "Write files", "Run commands", "Network", "At usage limit", "Wait and Continue", "Limits", "Tokens", "Seconds", "Steps")
-	h.typeText("web")
-	h.press("tab", "tab", "tab")
-	h.typeText("a-model")
-	h.press("tab")
-	h.typeText("example.org")
+	// A command with no program is refused, and the window stays open.
+	h.press("tab", "tab", "enter")
+	h.expect("New Command", "Name", "Command")
+	h.typeText("local")
 	h.press("alt+o")
-	h.expect("New Profile", "profile.endpoint must be a web address that starts with http:// or")
+	h.expect("New Command", "agents.commands[0].command is required.")
+	h.press("esc")
 
-	// A secret is not a name of a variable.
-	h.press("ctrl+a")
-	h.typeText("https://example.org/v1")
+	h.press("enter")
+	h.typeText("local")
 	h.press("tab")
-	h.typeText("sk-secret-value")
+	h.typeText("claude --model x")
+	h.press("enter")
+	h.reject("New Command")
+	h.expect("local (claude --model x)")
 	h.press("alt+o")
-	h.expect("profile.credentials_env must be the name of an environment", "variable, such as MY_API_KEY, not the key itself.")
-	h.reject("sk-secret-value must")
-	h.press("ctrl+a")
-	h.typeText("MY_KEY")
-	h.press("tab")
-	h.typeText("Be brief.")
-	// Write files: deny. Run commands: allow.
-	h.press("tab", "tab", "left", "tab", "right")
-	h.press("tab", "tab", "tab", "tab", "tab", "ctrl+a")
-	h.typeText("30")
-	h.press("alt+o")
-	h.reject("New Profile")
-	h.expect("web (http)")
-	h.reject("* web")
-	profiles := h.a.settings.g.Agents.Profiles
-	if len(profiles) != 1 || h.a.settings.g.Agents.Default != "" {
-		t.Fatalf("profiles %+v", profiles)
-	}
-
-	// The first profile can be made the default.
-	h.press("tab", "tab", "tab", "enter")
-	if h.a.settings.g.Agents.Default != "web" {
-		t.Errorf("default = %q", h.a.settings.g.Agents.Default)
-	}
-	h.expect("* web (http)")
-	h.press("alt+o")
-	p := h.a.config.Agents.Profiles
-	if len(p) != 1 {
-		t.Fatalf("saved %+v", p)
-	}
-	want := settings.Profile{
-		Name: "web", Backend: settings.BackendHTTP, Model: "a-model", Endpoint: "https://example.org/v1",
-		Protocol: settings.ProtocolAnthropic, OnLimit: settings.LimitStop,
-		CredentialsEnv: "MY_KEY", SystemPrompt: "Be brief.",
-		Permissions: settings.Permissions{Read: settings.Allow, Write: settings.Deny, Run: settings.Allow, Network: settings.Deny, Outside: settings.Ask},
-		Limits:      settings.Limits{MaxTokens: 0, TimeoutSeconds: 30},
-	}
-	if p[0] != want {
-		t.Errorf("profile %+v\nwant %+v", p[0], want)
-	}
-	if h.a.config.Agents.Default != "web" {
-		t.Errorf("default = %q", h.a.config.Agents.Default)
-	}
-	// The key is never written, only the name of its variable.
-	data, _ := os.ReadFile(filepath.Join(h.store.Dir, "config.json"))
-	if !strings.Contains(string(data), `"credentials_env": "MY_KEY"`) || strings.Contains(string(data), "sk-secret") {
-		t.Errorf("config %s", data)
+	want := []settings.Command{{Name: "local", Command: "claude --model x"}}
+	if got := h.a.config.Agents.Commands; !slices.Equal(got, want) {
+		t.Errorf("commands %+v", got)
 	}
 }
 
 func TestSettingsProblemsAtStart(t *testing.T) {
 	store := state.Store{Dir: t.TempDir()}
-	config := `{"editor": {"tab_width": 99}, "git": {"diverged": "never"},
-		"agents": {"profiles": [{"name": "web", "backend": "http", "model": "m", "endpoint": "https://example.org", "api_key": "abc"}]}}`
+	config := `{"editor": {"tab_width": 99}, "git": {"diverged": "never"}}`
 	if err := os.WriteFile(filepath.Join(store.Dir, "config.json"), []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -303,7 +257,7 @@ func TestSettingsProblemsAtStart(t *testing.T) {
 	h.expect("The settings of demo are not valid", "editor.indent must be one of: auto, tabs,")
 	h.press("enter")
 	h.expect("Some settings are not valid", "editor.tab_width must be a number from 1 to 16.",
-		"git.diverged must be one of: ask, merge, rebase.", "agents.profiles[0].api_key must not hold a", "secret. Keep the key in an environment variable")
+		"git.diverged must be one of: ask, merge, rebase.")
 	h.press("enter")
 	if h.a.config.Editor.TabWidth != 4 || h.a.config.Git.Diverged != settings.PullAsk {
 		t.Errorf("settings %+v", h.a.config)
@@ -312,12 +266,5 @@ func TestSettingsProblemsAtStart(t *testing.T) {
 	if p.config.Editor.AutoSave == nil || !*p.config.Editor.AutoSave || h.a.config.Effective(p.config).Indent != settings.IndentAuto {
 		t.Errorf("project %+v", p.config)
 	}
-	// The profile is kept, without the secret, and saving writes no secret.
-	if len(h.a.config.Agents.Profiles) != 1 {
-		t.Fatalf("profiles %+v", h.a.config.Agents.Profiles)
-	}
-	h.set(func(g *settings.Global) { g.Editor.TabWidth = 3 })
-	if data, _ := os.ReadFile(filepath.Join(store.Dir, "config.json")); strings.Contains(string(data), "abc") || strings.Contains(string(data), "api_key") {
-		t.Errorf("config %s", data)
-	}
+
 }

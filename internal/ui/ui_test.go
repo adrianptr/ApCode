@@ -472,7 +472,7 @@ func TestHotkeys(t *testing.T) {
 		Buttons: []*Button{note("save"), note("skip")}})
 	s.draw()
 
-	if !s.has("< save >  < skip >") || !s.has("├") {
+	if !s.has("  save      skip  ") || !s.has("├") {
 		t.Fatalf("unexpected screen:\n%s", s.text())
 	}
 	// The field keeps the letters, and alt reaches the buttons from it.
@@ -503,11 +503,11 @@ func TestBoxedField(t *testing.T) {
 func TestThemeSwitch(t *testing.T) {
 	u := New(&Label{Text: "x"})
 	s := newHarness(t, u, 4, 1)
-	blue := s.buf.Cell(0, 0).Style.Bg
+	black := s.buf.Cell(0, 0).Style.Bg
 
-	u.SetTheme("black")
+	u.SetTheme("blue")
 	s.draw()
-	if u.Theme() != "black" || s.buf.Cell(0, 0).Style.Bg == blue {
+	if u.Theme() != "blue" || s.buf.Cell(0, 0).Style.Bg == black {
 		t.Errorf("the theme did not change: %s", u.Theme())
 	}
 }
@@ -569,7 +569,7 @@ func TestPollSmallArea(t *testing.T) {
 	s := newHarness(t, New(p), 30, 9)
 
 	s.press("down", "down", "down", "down", "down")
-	if !s.has("o5") || s.has("o0") || !s.has("<  Ok  >") {
+	if !s.has("o5") || s.has("o0") || !s.has("   Ok   ") {
 		t.Errorf("the focused option must be visible:\n%s", s.text())
 	}
 	s.press("space", "down")

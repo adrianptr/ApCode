@@ -64,9 +64,6 @@ type Editor struct {
 	// Lookup finds the command bound to a key.
 	Lookup    func(input.Key) (keymap.Command, bool)
 	Clipboard Clipboard
-	// Before, when set, sees every key first. A key that it returns true for is
-	// not used by the editor.
-	Before func(input.Key) bool
 	// Submit, when set, takes enter, or shift+enter with its argument true,
 	// and alt+enter adds the line break instead.
 	Submit func(shift bool)

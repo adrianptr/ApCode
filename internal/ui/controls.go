@@ -38,8 +38,8 @@ func focusStyle(c Canvas, focused bool) screen.Style {
 	return c.Base()
 }
 
-// buttonLabel is the smallest number of cells between the angle brackets of a
-// button, so that short labels give buttons of the same size.
+// buttonLabel is the smallest number of cells of the label of a button, so that
+// short labels give buttons of the same size.
 const buttonLabel = 6
 
 // Button runs an action when pressed.
@@ -57,19 +57,21 @@ func (b *Button) Width() int {
 	return max(width.String(b.Label), buttonLabel) + 2
 }
 
-// Draw shows the label centered between angle brackets.
+// Draw shows the label centered on the background of the button.
 func (b *Button) Draw(c Canvas) {
 	c = c.Sub(Rect{W: b.Width(), H: 1}.Intersect(c.Bounds()))
-	style := focusStyle(c, c.Interactive(b))
+	style, accel := c.Theme().Button, c.Theme().ButtonAccel
+	if c.Interactive(b) {
+		style, accel = c.Theme().ButtonFocused, c.Theme().ButtonFocusedAccel
+	}
 
-	space := b.Width() - 2 - width.String(b.Label)
+	space := b.Width() - width.String(b.Label)
 	left := space / 2
-	c.Text(0, 0, "<"+strings.Repeat(" ", left)+b.Label+strings.Repeat(" ", space-left)+">", style)
+	c.Text(0, 0, strings.Repeat(" ", left)+b.Label+strings.Repeat(" ", space-left), style)
 
 	if at := b.hot - 1; at >= 0 && at < len(b.Label) {
 		_, n := utf8.DecodeRuneInString(b.Label[at:])
-		style.Fg = c.Theme().MenuAccel.Fg
-		c.Text(1+left+width.String(b.Label[:at]), 0, b.Label[at:at+n], style)
+		c.Text(left+width.String(b.Label[:at]), 0, b.Label[at:at+n], accel)
 	}
 }
 

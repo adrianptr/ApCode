@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"github.com/adrianptr/apcode/internal/secrets"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -59,8 +58,11 @@ func newHarness(t *testing.T, store state.Store, roots ...string) *harness {
 		t.Fatal(err)
 	}
 	a.inline = true
-	// The tests never reach the key store of the machine.
-	a.keys = secrets.New(&memoryKeys{keys: map[string]string{}})
+	// The tests never start an agent of the machine, and a window asking to
+	// deliver a message opens at once.
+	a.lookPath = onlyPaths
+	a.quiet = 0
+	t.Cleanup(a.shutdown)
 	for _, root := range roots {
 		if err := a.open(root); err != nil {
 			// Settings that are not valid are reported, as the program does.
@@ -78,6 +80,14 @@ func newHarness(t *testing.T, store state.Store, roots ...string) *harness {
 	}
 	h.draw()
 	return h
+}
+
+// onlyPaths finds only the programs given by their path.
+func onlyPaths(program string) (string, error) {
+	if !filepath.IsAbs(program) {
+		return "", exec.ErrNotFound
+	}
+	return exec.LookPath(program)
 }
 
 func start(t *testing.T) *harness {
@@ -307,7 +317,7 @@ func TestQuitAndCloseProjectAsk(t *testing.T) {
 
 	// Quitting twice asks only once.
 	h.press("ctrl+q", "ctrl+q")
-	h.expect("2 files have unsaved changes:", "README.md", "go.mod", "<Save All>")
+	h.expect("2 files have unsaved changes:", "README.md", "go.mod", "Save All")
 	h.press("esc")
 	h.reject("Unsaved Changes")
 
@@ -583,7 +593,7 @@ func TestFindReplaceAndGoTo(t *testing.T) {
 
 	// The replacement is the field that has the focus.
 	h.press("ctrl+r")
-	h.expect("Replace", "<Replace>", "< All  >")
+	h.expect("Replace", "Previous", "All")
 	p := h.a.current()
 	p.find.query.Reset("println")
 	h.typeText("print")
@@ -645,7 +655,7 @@ func TestSectionsCycleAndWrap(t *testing.T) {
 	// Tab belongs to the editor, and f6 leaves it.
 	h.press("tab")
 	h.expect("README.md*")
-	for _, want := range []any{p.git.files, p.agentPanel, p.tree, d.edit} {
+	for _, want := range []any{p.git.files, p.placeholder, p.tree, d.edit} {
 		h.press("f6")
 		if h.a.ui.Focused() != want {
 			t.Fatalf("focus = %T, want %T", h.a.ui.Focused(), want)
@@ -784,7 +794,7 @@ func TestTrashDialog(t *testing.T) {
 	open := func() {
 		h.a.trashDialog()
 		h.draw()
-		h.expect("<Restore>", "<Delete>", "<Empty >")
+		h.expect("Restore", "Delete", "Empty")
 	}
 	open()
 	h.expect("README.md", "go.mod", "docs")

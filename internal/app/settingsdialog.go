@@ -49,7 +49,7 @@ type settingsDialog struct {
 
 // clone returns a copy of the settings that shares nothing with them.
 func cloneGlobal(g settings.Global) settings.Global {
-	g.Agents.Profiles = slices.Clone(g.Agents.Profiles)
+	g.Agents.Commands = slices.Clone(g.Agents.Commands)
 	if g.Keys != nil {
 		keys := make(map[string][]string, len(g.Keys))
 		for name, k := range g.Keys {

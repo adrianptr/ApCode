@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/adrianptr/apcode/internal/agent"
 	"github.com/adrianptr/apcode/internal/screen"
 	"github.com/adrianptr/apcode/internal/settings"
 )
@@ -213,29 +212,26 @@ func TestTerminalEndAndClose(t *testing.T) {
 }
 
 func TestTerminalBelowAgents(t *testing.T) {
-	started := fakeBackend(t)
-	h := shellHarness(t)
-	h.profiles("web")
+	h := agentHarness(t)
 	p := h.a.current()
 
 	// Agents share a row, and the terminals take the row below it.
-	h.press("f4", "f5", "f4")
-	if len(p.panels) != 3 || len(*started) != 2 || len(p.terminals) != 1 {
-		t.Fatalf("panels %d, agents %d, terminals %d", len(p.panels), len(*started), len(p.terminals))
+	h.press("f4", "f6", "f6")
+	h.a.ui.Focus(p.tree)
+	h.press("f5", "f4")
+	if len(p.panels) != 3 || len(p.agents) != 2 || len(p.terminals) != 1 {
+		t.Fatalf("panels %d, agents %d, terminals %d", len(p.panels), len(p.agents), len(p.terminals))
 	}
-	if _, ok := p.panels[1].(*terminalPanel); !ok {
-		t.Errorf("the second panel is %T", p.panels[1])
-	}
-	h.expect("web (ready)", "Terminal")
+	h.expect("fake", "fake 2", "Terminal")
 	agentsRow, terminalRow := -1, -1
 	for i, row := range strings.Split(h.text(), "\n") {
-		if strings.Contains(row, "web (ready)") && agentsRow < 0 {
+		if strings.Contains(row, "fake 2") && agentsRow < 0 {
 			agentsRow = i
 		}
 		if strings.Contains(row, "Terminal") && terminalRow < 0 {
 			terminalRow = i
 			// The frame of the terminal spans the whole window.
-			if strings.Count(row, "\u2554") != 1 || !strings.HasSuffix(strings.TrimSpace(row), "\u2557") {
+			if strings.Count(row, "\u2554")+strings.Count(row, "\u250c") != 1 {
 				t.Errorf("the terminal is not alone in its row: %q", row)
 			}
 		}
@@ -250,8 +246,8 @@ func TestTerminalBelowAgents(t *testing.T) {
 		seen[h.a.ui.Focused()] = true
 	}
 	for _, panel := range p.panels {
-		if !seen[panel.focusTarget()] {
-			t.Errorf("f6 did not reach %T", panel)
+		if !seen[panel] {
+			t.Errorf("f6 did not reach %s", panel.panelTitle())
 		}
 	}
 	h.a.ui.Focus(p.terminals[0])
@@ -264,10 +260,11 @@ func TestTerminalBelowAgents(t *testing.T) {
 
 	// The agent that was closed leaves the panels that remain.
 	h.a.closeAgent(p, p.agents[0])
-	if len(p.panels) != 1 || p.panels[0] != bottomPanel(p.agents[0]) {
+	h.draw()
+	h.press("c")
+	if len(p.panels) != 1 || p.panels[0] != p.agents[0] {
 		t.Errorf("panels %d", len(p.panels))
 	}
-	_ = agent.Text
 }
 
 func TestTerminalSettings(t *testing.T) {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -49,5 +50,14 @@ func TestRunHelpHasLanguage(t *testing.T) {
 	run([]string{"--help"}, &stdout, &stderr)
 	if !strings.Contains(stderr.String(), "-lang") {
 		t.Errorf("the option is not in the help: %q", stderr.String())
+	}
+}
+
+func TestHookSaysNothing(t *testing.T) {
+	var out, errs strings.Builder
+	// With no ApCode listening, a hook still succeeds.
+	code := run([]string{"hook", "--socket", filepath.Join(t.TempDir(), "none"), "--agent", "a", "--event", "done", "{}"}, &out, &errs)
+	if code != 0 || out.String() != "{}\n" || errs.Len() != 0 {
+		t.Errorf("code %d, out %q, errors %q", code, out.String(), errs.String())
 	}
 }

@@ -1,14 +1,12 @@
 // Package settings is the model of the configuration of ApCode: the settings of
 // the user, which are global, and those of a project, which can only change
-// the options of the editor. It reads, checks and merges them, and holds the
-// profiles of the agents. Secrets are never part of it: a profile names the
-// environment variable that holds its key.
+// the options of the editor. It reads, checks and merges them. Secrets are never
+// part of it: the command line agents keep their own.
 package settings
 
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/adrianptr/apcode/internal/i18n"
@@ -27,31 +25,6 @@ const (
 	PullAsk    = "ask"
 	PullMerge  = "merge"
 	PullRebase = "rebase"
-)
-
-// The kinds of backend of an agent.
-const (
-	BackendHTTP    = "http"    // A web service that answers with a stream.
-	BackendProcess = "process" // A command line program.
-)
-
-// The protocols of the HTTP backend.
-const (
-	ProtocolAnthropic = "anthropic" // The Messages API of Anthropic.
-	ProtocolOpenAI    = "openai"    // Chat Completions, as many services offer it.
-)
-
-// What an agent does when the service says that its usage limit is reached.
-const (
-	LimitStop = "stop" // It tells the user and stops.
-	LimitWait = "wait" // It waits for the limit to reset, and goes on.
-)
-
-// What an agent may do, for each capability.
-const (
-	Deny  = "deny"  // The agent cannot do it.
-	Ask   = "ask"   // The human approves each time.
-	Allow = "allow" // The agent does it alone.
 )
 
 // Editor holds the options of the code editor.
@@ -105,64 +78,17 @@ type Appearance struct {
 	ProjectBar bool `json:"project_bar"`
 }
 
-// Permissions says what an agent may do: Deny, Ask or Allow, for each
-// capability.
-type Permissions struct {
-	Read    string `json:"read"`    // Read files.
-	Write   string `json:"write"`   // Write files.
-	Run     string `json:"run"`     // Run commands.
-	Network string `json:"network"` // Reach the network.
-	Outside string `json:"outside"` // Reach files outside the project.
-}
-
-// Limits keeps an agent from running without end. A zero means no limit.
-type Limits struct {
-	MaxTokens      int `json:"max_tokens"`
-	TimeoutSeconds int `json:"timeout_seconds"`
-	MaxSteps       int `json:"max_steps"`
-}
-
-// Profile describes an agent.
-type Profile struct {
+// Command is a command line agent that the user adds to the known ones.
+type Command struct {
 	Name    string `json:"name"`
-	Backend string `json:"backend"`
-	Model   string `json:"model,omitempty"`
-	// Protocol is the language of an HTTP backend: ProtocolAnthropic or
-	// ProtocolOpenAI.
-	Protocol string `json:"protocol,omitempty"`
-	// Endpoint is the address of an HTTP backend. When it is empty, the official
-	// address of the protocol is used.
-	Endpoint string `json:"endpoint,omitempty"`
-	// OnLimit is what the agent does when its usage limit is reached: LimitStop
-	// or LimitWait.
-	OnLimit string `json:"on_limit,omitempty"`
-	// Command starts a process backend, with its arguments.
-	Command string `json:"command,omitempty"`
-	// CredentialsEnv is the name of the environment variable that holds the
-	// key of the service. The key itself is never kept in the settings.
-	CredentialsEnv string      `json:"credentials_env,omitempty"`
-	SystemPrompt   string      `json:"system_prompt,omitempty"`
-	Permissions    Permissions `json:"permissions"`
-	Limits         Limits      `json:"limits"`
+	Command string `json:"command"` // The program, with its arguments.
 }
 
-// UnmarshalJSON reads a profile. What the file leaves out is what a new profile
-// has: the usual permissions, instead of empty ones.
-func (p *Profile) UnmarshalJSON(data []byte) error {
-	type plain Profile
-	q := plain{Permissions: DefaultPermissions(), Protocol: ProtocolOpenAI, OnLimit: LimitStop}
-	if err := json.Unmarshal(data, &q); err != nil {
-		return err
-	}
-	*p = Profile(q)
-	return nil
-}
-
-// Agents holds the profiles of the agents.
+// Agents holds the options of the command line agents.
 type Agents struct {
-	// Default is the name of the profile that new panels start with.
+	// Default is the name of the agent that is started without choosing.
 	Default  string    `json:"default,omitempty"`
-	Profiles []Profile `json:"profiles,omitempty"`
+	Commands []Command `json:"commands,omitempty"`
 }
 
 // Global is the configuration of the user, for every project.
@@ -200,17 +126,11 @@ type Project struct {
 // Defaults returns the configuration of a user who changed nothing.
 func Defaults() Global {
 	return Global{
-		Appearance: Appearance{Theme: theme.Blue, ProjectBar: true},
+		Appearance: Appearance{Theme: theme.Black, ProjectBar: true},
 		Editor:     Editor{Indent: IndentAuto, IndentWidth: 4, TabWidth: 4},
 		Git:        Git{RefreshSeconds: 2, History: 50, Diverged: PullAsk},
 		Terminal:   Terminal{Scrollback: 5000, StartIn: StartProject},
 	}
-}
-
-// DefaultPermissions is what a new profile may do: read, and ask before
-// anything else.
-func DefaultPermissions() Permissions {
-	return Permissions{Read: Allow, Write: Ask, Run: Ask, Network: Deny, Outside: Ask}
 }
 
 // Parse reads the configuration of the user. The settings that are not valid
@@ -241,8 +161,7 @@ func Parse(data []byte) (Global, []error) {
 			g.Editor.SoftWrap = *legacy.SoftWrap
 		}
 	}
-	problems := secretProblems(present["agents"])
-	return g, append(problems, g.Normalize()...)
+	return g, g.Normalize()
 }
 
 // ParseProject reads the configuration of a project, and drops the options
@@ -278,28 +197,4 @@ func (g Global) Effective(p Project) Editor {
 		e.TabWidth = *p.Editor.TabWidth
 	}
 	return e
-}
-
-// Profile returns the profile with a name.
-func (a Agents) Profile(name string) (Profile, bool) {
-	for _, p := range a.Profiles {
-		if p.Name == name {
-			return p, true
-		}
-	}
-	return Profile{}, false
-}
-
-// Secret returns the key of the service of a profile, read from the
-// environment variable that the profile names. A profile that names none has
-// no key, and that is not an error.
-func Secret(p Profile) (string, error) {
-	if p.CredentialsEnv == "" {
-		return "", nil
-	}
-	value, ok := os.LookupEnv(p.CredentialsEnv)
-	if !ok || value == "" {
-		return "", fmt.Errorf("%s", i18n.T("settings.error.unset_env", p.CredentialsEnv))
-	}
-	return value, nil
 }

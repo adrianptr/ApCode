@@ -36,6 +36,12 @@ type Theme struct {
 	DialogDisabled screen.Style
 	Shadow         screen.Style
 
+	// Buttons, with the letter that presses them.
+	Button             screen.Style
+	ButtonAccel        screen.Style
+	ButtonFocused      screen.Style
+	ButtonFocusedAccel screen.Style
+
 	// Highlights.
 	Selection screen.Style
 	Status    screen.Style
@@ -67,23 +73,24 @@ func style(fg, bg screen.Color) screen.Style {
 }
 
 // Get returns a built-in theme for a terminal with the given color level. An
-// unknown name gives the blue theme.
+// unknown name gives the black theme.
 func Get(name string, level screen.Level) *Theme {
-	// Only the backgrounds differ between the two themes.
-	back, field, dialogField := screen.Blue, screen.Black, screen.Blue
-	// The 16 color palette has no dark blue, so black stands in for it.
-	line := screen.Black
+	// Only the backgrounds differ between the two themes. A button must stand
+	// out both on the screen and on a dialog, so its background differs too.
+	back, field, dialogField, button := screen.Black, screen.DarkGray, screen.Black, screen.DarkGray
+	line := screen.DarkGray
 	if level >= screen.Colors256 {
-		line = screen.Index(18)
+		line = screen.Index(236)
 	}
-	if name == Black {
-		back, field, dialogField = screen.Black, screen.DarkGray, screen.Black
-		line = screen.DarkGray
+	if name == Blue {
+		back, field, dialogField, button = screen.Blue, screen.Black, screen.Blue, screen.Black
+		// The 16 color palette has no dark blue, so black stands in for it.
+		line = screen.Black
 		if level >= screen.Colors256 {
-			line = screen.Index(236)
+			line = screen.Index(18)
 		}
 	} else {
-		name = Blue
+		name = Black
 	}
 
 	on := func(fg screen.Color) screen.Style { return style(fg, back) }
@@ -109,6 +116,11 @@ func Get(name string, level screen.Level) *Theme {
 		DialogInput:    style(screen.White, dialogField),
 		DialogDisabled: style(screen.DarkGray, screen.LightGray),
 		Shadow:         style(screen.DarkGray, screen.Black),
+
+		Button:             style(screen.White, button),
+		ButtonAccel:        style(screen.Yellow, button),
+		ButtonFocused:      style(screen.Black, screen.Cyan),
+		ButtonFocusedAccel: style(screen.Red, screen.Cyan),
 
 		Selection: style(screen.Black, screen.Cyan),
 		Status:    style(screen.Black, screen.Cyan),

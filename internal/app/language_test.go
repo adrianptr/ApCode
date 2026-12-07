@@ -17,7 +17,7 @@ func TestLanguage(t *testing.T) {
 
 	// The first section of the settings lists English and the system language.
 	h.press("f9")
-	h.expect("Settings", "General", "System language", "English", "<Install...>")
+	h.expect("Settings", "General", "System language", "English", "Install...")
 	h.reject("Italiano")
 
 	// A pack is installed from a file, then it can be chosen.

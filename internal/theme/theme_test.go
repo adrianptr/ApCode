@@ -8,8 +8,8 @@ import (
 )
 
 func TestGet(t *testing.T) {
-	if got := Get("missing", screen.Colors16).Name; got != Blue {
-		t.Errorf("unknown theme gives %q, want %q", got, Blue)
+	if got := Get("missing", screen.Colors16).Name; got != Black {
+		t.Errorf("unknown theme gives %q, want %q", got, Black)
 	}
 	for _, name := range []string{Blue, Black} {
 		for _, level := range []screen.Level{screen.Colors16, screen.TrueColor} {
